@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { isAppRole, ROLE_LABELS } from "@/lib/auth/roles";
 
 interface UnauthorizedPageProps {
   searchParams: Promise<{
@@ -27,6 +28,9 @@ export default async function UnauthorizedPage({
       params.home === "/admin")
       ? params.home
       : "/";
+  const safeExpected = isAppRole(params.expected)
+    ? ROLE_LABELS[params.expected]
+    : "elevated";
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-10">
@@ -38,7 +42,7 @@ export default async function UnauthorizedPage({
           <CardTitle className="mt-2">Access Restricted</CardTitle>
           <CardDescription>
             This portal area requires{" "}
-            <strong>{params.expected ?? "elevated"}</strong> permissions. Your
+            <strong>{safeExpected}</strong> permissions. Your
             account role does not grant access to this route.
           </CardDescription>
         </CardHeader>

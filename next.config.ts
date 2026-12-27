@@ -35,6 +35,34 @@ const nextConfig: NextConfig = {
           { key: "Pragma", value: "no-cache" },
         ],
       },
+      {
+        source: "/auth/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, private" },
+          { key: "Pragma", value: "no-cache" },
+        ],
+      },
+      {
+        source: "/student/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, private" },
+          { key: "Pragma", value: "no-cache" },
+        ],
+      },
+      {
+        source: "/teacher/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, private" },
+          { key: "Pragma", value: "no-cache" },
+        ],
+      },
+      {
+        source: "/admin/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, private" },
+          { key: "Pragma", value: "no-cache" },
+        ],
+      },
     ];
   },
 };

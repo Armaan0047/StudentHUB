@@ -10,6 +10,13 @@ import {
 import type { Database } from "@/lib/supabase/database.types";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 
+function redirectNoStore(url: URL) {
+  const res = NextResponse.redirect(url);
+  res.headers.set("Cache-Control", "no-store, private");
+  res.headers.set("Pragma", "no-cache");
+  return res;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   const requiredRole = getRequiredRoleForPath(pathname);
@@ -18,7 +25,7 @@ export async function middleware(request: NextRequest) {
     if (requiredRole) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("error", "missing_config");
-      return NextResponse.redirect(loginUrl);
+      return redirectNoStore(loginUrl);
     }
     return NextResponse.next({ request });
   }
@@ -61,14 +68,14 @@ export async function middleware(request: NextRequest) {
     await supabase.auth.signOut();
     const rejectUrl = new URL("/login", request.url);
     rejectUrl.searchParams.set("error", "invalid_domain");
-    return NextResponse.redirect(rejectUrl);
+    return redirectNoStore(rejectUrl);
   }
 
   if (requiredRole) {
     if (!user) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", pathname);
-      return NextResponse.redirect(loginUrl);
+      return redirectNoStore(loginUrl);
     }
 
     const { data: profile } = await supabase
@@ -81,15 +88,18 @@ export async function middleware(request: NextRequest) {
       await supabase.auth.signOut();
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("error", "profile_unavailable");
-      return NextResponse.redirect(loginUrl);
+      return redirectNoStore(loginUrl);
     }
 
     if (!canAccessRoute(profile.role, pathname)) {
       const unauthorizedUrl = new URL("/unauthorized", request.url);
       unauthorizedUrl.searchParams.set("expected", requiredRole);
       unauthorizedUrl.searchParams.set("home", getRoleHomePath(profile.role));
-      return NextResponse.redirect(unauthorizedUrl);
+      return redirectNoStore(unauthorizedUrl);
     }
+
+    response.headers.set("Cache-Control", "no-store, private");
+    response.headers.set("Pragma", "no-cache");
   }
 
   // Redirect already-signed-in institutional users away from /login (unless viewing an error)
@@ -101,7 +111,7 @@ export async function middleware(request: NextRequest) {
       .maybeSingle();
 
     if (profile?.is_active && isAppRole(profile.role)) {
-      return NextResponse.redirect(
+      return redirectNoStore(
         new URL(getRoleHomePath(profile.role), request.url),
       );
     }

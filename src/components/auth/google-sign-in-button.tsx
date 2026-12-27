@@ -34,7 +34,13 @@ export function GoogleSignInButton({
       const supabase = createSupabaseBrowserClient();
       const origin = window.location.origin;
       const callbackUrl = new URL("/auth/callback", origin);
-      if (nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")) {
+      if (
+        nextPath &&
+        nextPath.startsWith("/") &&
+        !nextPath.startsWith("//") &&
+        !nextPath.includes("\\") &&
+        !/[\r\n\0]/.test(nextPath)
+      ) {
         callbackUrl.searchParams.set("next", nextPath);
       }
 
