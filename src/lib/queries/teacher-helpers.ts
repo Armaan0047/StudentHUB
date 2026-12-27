@@ -1,4 +1,5 @@
 import {
+  categorizeDeadline,
   isValidUuid,
   toSafeAttachment,
   type AssignmentRow,
@@ -1301,5 +1302,134 @@ export function toSemesterSummary(row: SemesterRow): SemesterSummary {
     semesterNumber: row.semester_number,
     name: row.name,
     isActive: row.is_active,
+  };
+}
+
+export interface TeacherSectionAnalytics {
+  sectionId: string;
+  sectionCode: string;
+  sectionName: string;
+  publishedItems: number;
+  verifiedCount: number;
+  pendingCount: number;
+  expectedCount: number;
+  verificationRate: number;
+}
+
+export interface TeacherAnalyticsSummary {
+  totalPublishedItems: number;
+  totalExpectedSubmissions: number;
+  totalVerifiedSubmissions: number;
+  totalPendingSubmissions: number;
+  overallVerificationRate: number;
+  overdueCount: number;
+  dueSoonCount: number;
+  upcomingCount: number;
+  sectionBreakdown: TeacherSectionAnalytics[];
+}
+
+/**
+ * Computes concise completion, verification rate, and deadline health analytics
+ * across a teacher's published assignments and lab experiments.
+ */
+export function computeTeacherAnalytics(params: {
+  assignments: TeacherAssignmentItem[];
+  labs: TeacherLabExperimentItem[];
+  now?: Date;
+}): TeacherAnalyticsSummary {
+  const now = params.now ?? new Date();
+  const publishedItems: Array<{
+    sectionId: string;
+    sectionCode: string;
+    sectionName: string;
+    dueAt: string | null;
+    counts: SubmissionCountsSummary;
+  }> = [
+    ...params.assignments.filter((a) => a.isPublished),
+    ...params.labs.filter((l) => l.isPublished),
+  ];
+
+  let totalExpectedSubmissions = 0;
+  let totalVerifiedSubmissions = 0;
+  let totalPendingSubmissions = 0;
+  let overdueCount = 0;
+  let dueSoonCount = 0;
+  let upcomingCount = 0;
+
+  const bySection = new Map<
+    string,
+    {
+      sectionId: string;
+      sectionCode: string;
+      sectionName: string;
+      publishedItems: number;
+      verifiedCount: number;
+      pendingCount: number;
+      expectedCount: number;
+    }
+  >();
+
+  for (const item of publishedItems) {
+    const expected = item.counts.totalStudents;
+    const verified = item.counts.verifiedCount;
+    const pending = item.counts.unverifiedCount;
+
+    totalExpectedSubmissions += expected;
+    totalVerifiedSubmissions += verified;
+    totalPendingSubmissions += pending;
+
+    const deadline = categorizeDeadline(item.dueAt, now);
+    if (deadline.category === "overdue" && pending > 0) {
+      overdueCount += 1;
+    } else if (deadline.category === "due_soon") {
+      dueSoonCount += 1;
+    } else if (deadline.category === "upcoming") {
+      upcomingCount += 1;
+    }
+
+    const existing = bySection.get(item.sectionId) ?? {
+      sectionId: item.sectionId,
+      sectionCode: item.sectionCode,
+      sectionName: item.sectionName,
+      publishedItems: 0,
+      verifiedCount: 0,
+      pendingCount: 0,
+      expectedCount: 0,
+    };
+
+    existing.publishedItems += 1;
+    existing.verifiedCount += verified;
+    existing.pendingCount += pending;
+    existing.expectedCount += expected;
+    bySection.set(item.sectionId, existing);
+  }
+
+  const sectionBreakdown: TeacherSectionAnalytics[] = Array.from(
+    bySection.values(),
+  )
+    .map((sec) => ({
+      ...sec,
+      verificationRate:
+        sec.expectedCount > 0
+          ? Math.round((sec.verifiedCount / sec.expectedCount) * 100)
+          : 0,
+    }))
+    .sort((a, b) => a.sectionCode.localeCompare(b.sectionCode));
+
+  const overallVerificationRate =
+    totalExpectedSubmissions > 0
+      ? Math.round((totalVerifiedSubmissions / totalExpectedSubmissions) * 100)
+      : 0;
+
+  return {
+    totalPublishedItems: publishedItems.length,
+    totalExpectedSubmissions,
+    totalVerifiedSubmissions,
+    totalPendingSubmissions,
+    overallVerificationRate,
+    overdueCount,
+    dueSoonCount,
+    upcomingCount,
+    sectionBreakdown,
   };
 }

@@ -5,6 +5,7 @@ import {
   assembleAdminSemesters,
   assembleAdminSubjects,
   assembleAdminUsers,
+  computeAdminCourseworkAnalytics,
   computeAdminOverviewKpis,
   computeUnmappedSubjectSections,
   validateBulkAssignStudentSectionInput,
@@ -415,5 +416,49 @@ describe("admin-helpers validation", () => {
     expect(kpis.activeTeachers).toBe(1);
     expect(kpis.activeAdmins).toBe(1);
     expect(kpis.unmappedSubjectSectionsCount).toBe(1);
+
+    const analytics = computeAdminCourseworkAnalytics({
+      sections: assembledSections,
+      activeSemesterId: SEM_4_ID,
+      now: new Date("2026-04-10T12:00:00Z"),
+      assignments: [
+        {
+          id: "a-1",
+          subject_id: SUBJ_1_ID,
+          section_id: SEC_A_ID,
+          created_by: TEACHER_ID,
+          title: "Unit 1",
+          description: null,
+          instructions: null,
+          due_at: "2026-04-08T12:00:00Z",
+          max_marks: 10,
+          is_published: true,
+          created_at: now,
+          updated_at: now,
+        },
+      ],
+      labs: [],
+      submissions: [
+        {
+          id: "sub-1",
+          student_id: STUDENT_1_ID,
+          assignment_id: "a-1",
+          lab_experiment_id: null,
+          status: "verified",
+          marks: 9,
+          faculty_remarks: "Good",
+          verified_by: TEACHER_ID,
+          verified_at: now,
+          created_at: now,
+          updated_at: now,
+        },
+      ],
+    });
+
+    expect(analytics.publishedAssignmentsCount).toBe(1);
+    expect(analytics.totalVerifiedSubmissions).toBe(1);
+    expect(analytics.overallVerificationRate).toBe(100);
+    expect(analytics.overdueCourseworkCount).toBe(0);
+    expect(analytics.sectionBreakdown).toHaveLength(2);
   });
 });

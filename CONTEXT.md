@@ -6,8 +6,8 @@
 
 ## 1. Current Development Stage
 
-- **Current Stage**: **Stage 4 — Complete** (Admin Portal Core — Configurable Academic Structure, User Directory & RBAC Provisioning with Anti-Self-Lockout, and Multi-Section Teacher-Subject-Section Mappings)
-- **Next Stage**: **Stage 5 — Polish, Installable PWA, Analytics & CSV Export** (Installable PWA excluding sensitive/authenticated data from SW cache, deadline/completion analytics & CSV export of verified marks, mobile UX & accessibility polish)
+- **Current Stage**: **Stage 5 — Complete** (Installable PWA with Zero Sensitive Data Caching, Faculty/Admin Completion & Verification Analytics, Formula-Safe Verified Marks CSV Export, and Mobile UX / Accessibility Polish)
+- **Next Stage**: **Stage 6 — Production Hardening, Security Audit, E2E Verification & Deployment Guide** (End-to-end integration tests against Supabase, security audit of RLS/signed URLs/PWA cache isolation, Vercel production deployment checklist, operational runbook)
 
 ---
 
@@ -79,6 +79,14 @@
   - `src/app/admin/layout.tsx` — Dynamic (`force-dynamic`) administration shell with real navigation: Overview (`/admin`), Academics (`/admin/academics`), Users (`/admin/users`), and Mappings (`/admin/mappings`)
   - `src/app/admin/page.tsx`, `src/app/admin/academics/page.tsx`, `src/app/admin/users/page.tsx`, `src/app/admin/mappings/page.tsx` — Desktop-optimized, responsive admin workspace pages with route-level `loading.tsx` skeletons and `/admin/error.tsx` error boundary
   - `src/components/admin/` — `academics-manager.tsx`, `users-directory.tsx`, `mappings-manager.tsx`
+- **Installable PWA, Reporting/CSV Export & Accessibility Polish (Stage 5)**:
+  - `src/app/manifest.ts` & `public/icons/` (`icon-192x192.png`, `icon-512x512.png`, `icon-maskable-512x512.png`, `apple-touch-icon.png`) — PIET Jaipur navy/terracotta Web App Manifest & icons wired in `src/app/layout.tsx` (`manifest`, `appleWebApp`, `themeColor`)
+  - `src/lib/pwa/cache-policy.ts` & `public/sw.js` — Pure testable cache policy + auditable Service Worker caching ONLY non-sensitive static shell assets (`/_next/static/*`, `/icons/*`, `/manifest.webmanifest`, `/offline`, `/favicon.ico`) while strictly bypassing `/api/*`, `/auth/*`, `/student*`, `/teacher*`, `/admin*`, `/login`, `/unauthorized`, `/sw.js`, all Supabase URLs, `Authorization` / `Next-Action` / `RSC` / `?_rsc=` requests, non-GET methods, and `no-store`/`private`/`Set-Cookie` responses
+  - `src/components/pwa/` — `pwa-register.tsx` (SW registration + `clearPwaCaches()` on sign-out), `install-prompt.tsx` (subtle dismissible `beforeinstallprompt` banner), `offline-retry-button.tsx`, and static `src/app/offline/page.tsx` fallback
+  - `next.config.ts` — Security headers for `/sw.js` (`Cache-Control: no-cache, no-store, must-revalidate`, `Service-Worker-Allowed: /`) and defense-in-depth `Cache-Control: no-store, private` on `/api/:path*`
+  - `src/lib/export/csv.ts` & `src/app/api/teacher/submissions/export/route.ts` — Authenticated `@poornima.org` faculty/admin RLS-enforced RFC 4180 CSV export with CSV formula-injection protection (prefixing leading `=`, `+`, `-`, `@`, `\t`, `\r` with `'`), `Content-Disposition: attachment`, and `Cache-Control: no-store, private`, wired end-to-end into `/teacher/submissions`
+  - `computeTeacherAnalytics` (`src/lib/queries/teacher-helpers.ts`) & `computeAdminCourseworkAnalytics` (`src/lib/queries/admin-helpers.ts`) — High-signal completion, verification rate, and deadline analytics cards on `/teacher` and `/admin`
+  - Accessibility & mobile UX polish in `RoleShell`, `Button`, `/`, and `/login` (skip-to-content links, `#main-content` landmarks, `aria-current="page"`, focus-visible rings, >= 44px mobile touch targets)
 
 ### PostgreSQL Schema (`supabase/migrations/`)
 1. `semesters` — Configurable academic years & semesters (seeded with B.Tech 2nd Year Semester 3 & active Semester 4).
@@ -107,6 +115,10 @@
 - **Private Storage (`academic-materials`)**:
   - Bucket is `public = false`, 10 MB limit, restricted to `application/pdf`, `image/jpeg`, `image/png`, `image/webp`.
   - `storage.objects` RLS policies + `/api/attachments/[id]/signed-url` ensure files are only accessible via 60-second signed URLs to authorized `@poornima.org` users in the matching role/section, with `Cache-Control: no-store, private` and zero raw storage key exposure.
+- **PWA Strict Cache Isolation (Zero Sensitive Data Caching)**:
+  - `public/sw.js` (mirrored and unit-tested in `src/lib/pwa/cache-policy.ts`) uses an explicit static-only allowlist (`/_next/static/*`, `/icons/*`, `/manifest.webmanifest`, `/offline`, `/favicon.ico`).
+  - All `/api/*`, `/auth/*`, `/student*`, `/teacher*`, `/admin*`, Supabase URLs, signed URLs, RSC/Server Action payloads, `Authorization` requests, non-GET methods, and `no-store`/`private` responses are strictly network-only.
+  - Sign-out clears Cache Storage via `clearPwaCaches()` both on form submission and upon redirect to `/login?signed_out=1`.
 - **Service-Role Isolation**:
   - `src/lib/supabase/admin.ts` imports `server-only` and reads `SUPABASE_SERVICE_ROLE_KEY` (never `NEXT_PUBLIC_`).
 
@@ -120,7 +132,7 @@
 | **Stage 2** | Student Portal Core: section-scoped assignments & lab experiments feed, subject & status filters, personal completion checklist (`student_task_progress`), read-only faculty-verified submission view, signed-URL private attachment viewer (`/api/attachments/[id]/signed-url`) | **Completed** |
 | **Stage 3** | Faculty Portal Core: assigned subject-section workspace, create/edit/publish assignments & lab manuals/experiments across one or multiple sections, private PDF/photo upload & delete in `academic-materials`, individual + bulk student roster submission verification, marks & faculty remarks | **Completed** |
 | **Stage 4** | Admin Portal Core: semester/section/subject management, user directory & role/section provisioning (via RLS-enforced admin Server Actions with anti-self-lockout), `teacher_subject_sections` mapping UI | **Completed** |
-| **Stage 5** | Polish, Installable PWA, Notifications & Reporting: installable PWA manifest & service worker (strictly excluding sensitive auth, API, signed-URL, and private attachment data from service worker cache), deadline indicators, completion analytics for faculty/admin, CSV export of verified marks, accessibility & mobile UX refinements | Pending |
+| **Stage 5** | Polish, Installable PWA, Notifications & Reporting: installable PWA manifest & service worker (strictly excluding sensitive auth, API, signed-URL, and private attachment data from service worker cache), deadline indicators, completion analytics for faculty/admin, CSV export of verified marks, accessibility & mobile UX refinements | **Completed** |
 | **Stage 6** | Production Hardening & Launch: end-to-end integration tests against Supabase, security audit of RLS, signed URLs & PWA cache isolation, Vercel production deployment checklist, operational runbook | Pending |
 
 ---
@@ -140,7 +152,7 @@
 ## 6. Known Issues & Blockers
 
 - **Supabase Environment Provisioning**: Live Google OAuth sign-in requires creating a Supabase project, configuring the Google OAuth provider, running `supabase/migrations/*.sql` (and optionally `supabase/seed.sql` in dev), and setting `.env.local` / Vercel environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`). Until configured, `/login` gracefully surfaces a configuration notice rather than failing with a 500 error.
-- **No blockers** for Stage 5 development.
+- **No blockers** for Stage 6 development.
 
 ---
 
@@ -182,16 +194,24 @@
   - `src/components/admin/__tests__/admin-components.test.tsx` (3 tests) — `AcademicsManager` tab switching & semester creation, `UsersDirectory` self-lockout UI guard & bulk student section assignment, `MappingsManager` unmapped gap pre-fill & multi-section assignment
 - `npm run build` (`next build`): **Passed** (all 22 routes including `/admin`, `/admin/academics`, `/admin/users`, `/admin/mappings` + middleware built cleanly)
 
+### Stage 5 Verification
+- `npm run lint` (`eslint .`): **Passed** (0 errors, 0 warnings)
+- `npm run typecheck` (`tsc --noEmit`): **Passed** (0 errors)
+- `npm test` (`vitest run`): **Passed** — 19 test files, 108 tests passing (85 Stage 1–4 tests + 23 new Stage 5 tests):
+  - `src/lib/pwa/__tests__/cache-policy.test.ts` (7 tests) — static-only allowlist, strict non-caching of `/api/*`, `/auth/*`, `/student*`, `/teacher*`, `/admin*`, `/login`, `/sw.js`, Supabase URLs, signed URLs, `Authorization` / `Next-Action` / `RSC` / `?_rsc=`, non-GET methods, `no-store` / `private` / `Set-Cookie` responses, and offline HTML fallback eligibility
+  - `src/lib/export/__tests__/csv.test.ts` (4 tests) — CSV formula-injection prefixing (`=`, `+`, `-`, `@`, `\t`, `\r`), RFC 4180 quoting & CRLF formatting, roster CSV generation, and ASCII attachment filenames
+  - `src/app/api/teacher/submissions/export/__tests__/route.test.ts` (6 tests) — 400 validation, 401/403 `@poornima.org` & role & teacher mapping guards, formula-sanitized CSV download with `Content-Disposition: attachment` and `Cache-Control: no-store, private`, and admin export access
+  - `src/components/pwa/__tests__/pwa-components.test.tsx` (4 tests) — `InstallPrompt` `beforeinstallprompt` show/accept/dismiss persistence, `OfflinePage` privacy assurance & retry button, and `clearPwaCaches()` cache purge
+  - Extended `src/components/ui/__tests__/primitives.test.tsx`, `src/lib/queries/__tests__/teacher-helpers.test.ts`, `src/lib/queries/__tests__/admin-helpers.test.ts`, and `src/components/teacher/__tests__/teacher-components.test.tsx` covering `RoleShell` skip-link/`aria-current`/44px touch targets, teacher & admin completion analytics, and the `/teacher/submissions` Export CSV flow
+- `npm run build` (`next build`): **Passed** (all 25 routes including `/manifest.webmanifest`, `/offline`, `/api/teacher/submissions/export` + middleware built cleanly)
+
 ---
 
-## 8. Exact Next Steps for Stage 5 (Polish, Installable PWA, Analytics & CSV Export)
+## 8. Exact Next Steps for Stage 6 (Production Hardening, Security Audit, E2E Verification & Deployment Guide)
 
-1. **Installable PWA with Strict Cache Isolation**:
-   - Add Web App Manifest (`src/app/manifest.ts` or `public/manifest.webmanifest`), app icons, and a service worker that caches ONLY static shell/UI assets while strictly excluding `/api/*`, `/auth/*`, signed URLs, private attachments, and authenticated SSR responses (`Cache-Control: no-store, private`).
-2. **Deadline/Completion Analytics & CSV Export**:
-   - Add faculty and admin completion/submission analytics views (section-wise and subject-wise progress, overdue/due-soon breakdowns).
-   - Add authenticated CSV export of verified marks and submission statuses for assigned faculty and admins (with proper CSV formula-injection escaping).
-3. **Mobile UX & Accessibility Polish**:
-   - Refine keyboard navigation, focus management, ARIA announcements, touch targets, and responsive table/card ergonomics across Student, Faculty, and Admin portals.
-4. **Stage 5 Tests & Continuity**:
-   - Add Vitest tests for PWA cache-exclusion rules, analytics aggregations, CSV export sanitization, and updated UI components; update `CONTEXT.md`.
+1. **End-to-End Integration Verification against Live Supabase**:
+   - Provision staging Supabase project, apply `supabase/migrations/*.sql` + `supabase/seed.sql`, and verify full OAuth `@poornima.org` login, student/teacher/admin RLS isolation, signed URLs, and CSV export end-to-end.
+2. **Security Audit & Penetration Checks**:
+   - Audit RLS policies across all 10 tables and `storage.objects`, verify privilege escalation triggers, confirm `Cache-Control: no-store, private` and zero sensitive entries in Service Worker Cache Storage after authenticated browsing and sign-out.
+3. **Production Deployment Guide & Operational Runbook**:
+   - Document Vercel deployment steps, required environment variables, Google OAuth `@poornima.org` Workspace setup, semester rollover procedure, and incident response checklist.

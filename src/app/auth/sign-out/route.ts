@@ -10,5 +10,10 @@ export async function POST(request: NextRequest) {
     await supabase.auth.signOut();
   }
 
-  return NextResponse.redirect(`${origin}/login?signed_out=1`, { status: 303 });
+  const response = NextResponse.redirect(`${origin}/login?signed_out=1`, {
+    status: 303,
+  });
+  response.headers.set("Cache-Control", "no-store, private");
+  response.headers.set("Pragma", "no-cache");
+  return response;
 }

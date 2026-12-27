@@ -4,6 +4,7 @@ import {
   assembleTeacherAssignments,
   buildPrivateAttachmentStoragePath,
   computeSubmissionCounts,
+  computeTeacherAnalytics,
   computeTeacherOverviewStats,
   groupTeacherMappingsBySubject,
   MAX_ATTACHMENT_SIZE_BYTES,
@@ -360,5 +361,84 @@ describe("teacher-helpers: data assembly & stats", () => {
       "PIET24CS001",
       "PIET24CS002",
     ]);
+  });
+
+  it("computes teacher completion & verification analytics across sections and deadlines", () => {
+    const now = new Date("2026-04-10T12:00:00Z");
+    const analytics = computeTeacherAnalytics({
+      now,
+      assignments: [
+        {
+          id: ASSIGN_ID,
+          subjectId: SUBJ_ID,
+          subjectCode: "4CS4-05",
+          subjectName: "DBMS",
+          sectionId: SEC_A_ID,
+          sectionCode: "A",
+          sectionName: "Section A — CS",
+          createdBy: "t1",
+          title: "Unit 1",
+          description: null,
+          instructions: null,
+          dueAt: "2026-04-08T12:00:00Z", // overdue
+          maxMarks: 10,
+          isPublished: true,
+          createdAt: "2026-04-01T00:00:00Z",
+          updatedAt: "2026-04-01T00:00:00Z",
+          attachments: [],
+          counts: {
+            totalStudents: 4,
+            pendingCount: 1,
+            submittedCount: 0,
+            verifiedCount: 3,
+            needsRevisionCount: 0,
+            rejectedCount: 0,
+            unverifiedCount: 1,
+          },
+        },
+      ],
+      labs: [
+        {
+          id: "lab-1",
+          subjectId: SUBJ_ID,
+          subjectCode: "4CS4-05",
+          subjectName: "DBMS",
+          sectionId: SEC_B_ID,
+          sectionCode: "B",
+          sectionName: "Section B — CS",
+          createdBy: "t1",
+          experimentNumber: 1,
+          title: "SQL Lab",
+          aim: null,
+          instructions: null,
+          dueAt: "2026-04-11T12:00:00Z", // due_soon
+          maxMarks: 10,
+          isPublished: true,
+          createdAt: "2026-04-01T00:00:00Z",
+          updatedAt: "2026-04-01T00:00:00Z",
+          attachments: [],
+          counts: {
+            totalStudents: 4,
+            pendingCount: 2,
+            submittedCount: 0,
+            verifiedCount: 2,
+            needsRevisionCount: 0,
+            rejectedCount: 0,
+            unverifiedCount: 2,
+          },
+        },
+      ],
+    });
+
+    expect(analytics.totalPublishedItems).toBe(2);
+    expect(analytics.totalExpectedSubmissions).toBe(8);
+    expect(analytics.totalVerifiedSubmissions).toBe(5);
+    expect(analytics.totalPendingSubmissions).toBe(3);
+    expect(analytics.overallVerificationRate).toBe(63);
+    expect(analytics.overdueCount).toBe(1);
+    expect(analytics.dueSoonCount).toBe(1);
+    expect(analytics.sectionBreakdown).toHaveLength(2);
+    expect(analytics.sectionBreakdown[0]?.verificationRate).toBe(75);
+    expect(analytics.sectionBreakdown[1]?.verificationRate).toBe(50);
   });
 });

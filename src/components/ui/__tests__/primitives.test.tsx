@@ -120,5 +120,19 @@ describe("PIET StudentHub UI primitives", () => {
     expect(
       screen.getByRole("button", { name: "Sign out of StudentHub" }),
     ).toBeInTheDocument();
+
+    // Stage 5 accessibility assertions: skip-to-content, main landmark, aria-current="page"
+    const skipLink = screen.getByRole("link", {
+      name: "Skip to main content",
+    });
+    expect(skipLink).toHaveAttribute("href", "#main-content");
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
+
+    const activeNavLinks = screen.getAllByRole("link", { name: "Overview" });
+    expect(activeNavLinks.length).toBe(2);
+    for (const navLink of activeNavLinks) {
+      expect(navLink).toHaveAttribute("aria-current", "page");
+      expect(navLink.className).toContain("min-h-11");
+    }
   });
 });

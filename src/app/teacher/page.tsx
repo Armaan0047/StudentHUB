@@ -1,9 +1,11 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   BookOpen,
   CheckSquare,
   ClipboardList,
+  Clock,
   FlaskConical,
   Plus,
   Users,
@@ -21,6 +23,7 @@ import { EmptyState, ErrorState } from "@/components/ui/state-feedback";
 import { requireRoleContext } from "@/lib/auth/session";
 import {
   categorizeDeadline,
+  computeTeacherAnalytics,
   getTeacherPortalDataset,
 } from "@/lib/queries/teacher";
 
@@ -34,6 +37,8 @@ export default async function TeacherOverviewPage() {
 
   const activeSemester =
     context.semesters.find((s) => s.isActive) ?? context.semesters[0] ?? null;
+
+  const analytics = computeTeacherAnalytics({ assignments, labs });
 
   const verificationQueue = [
     ...assignments
@@ -188,6 +193,90 @@ export default async function TeacherOverviewPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Completion & Verification Analytics */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BarChart3 className="h-4 w-4 text-navy" aria-hidden="true" />
+              Completion &amp; Verification Analytics
+            </CardTitle>
+            <CardDescription>
+              Section-wise verification progress and deadline status across your
+              published coursework.
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={
+                analytics.overallVerificationRate >= 75
+                  ? "success"
+                  : analytics.overallVerificationRate >= 40
+                    ? "info"
+                    : "outline"
+              }
+            >
+              {analytics.overallVerificationRate}% Verified Overall
+            </Badge>
+            {analytics.overdueCount > 0 ? (
+              <Badge variant="danger">
+                {analytics.overdueCount} Overdue w/ Pending
+              </Badge>
+            ) : null}
+            {analytics.dueSoonCount > 0 ? (
+              <Badge variant="warning">
+                <Clock className="mr-1 h-3 w-3" aria-hidden="true" />
+                {analytics.dueSoonCount} Due Soon
+              </Badge>
+            ) : null}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {analytics.sectionBreakdown.length === 0 ? (
+            <p className="text-xs text-muted">
+              Publish assignments or lab experiments to track section-wise
+              verification rates and deadline health here.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {analytics.sectionBreakdown.map((sec) => (
+                <div
+                  key={sec.sectionId}
+                  className="rounded-xl border border-border bg-canvas p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-ink">
+                      {sec.sectionName}
+                    </span>
+                    <span className="text-xs font-bold text-navy">
+                      {sec.verificationRate}%
+                    </span>
+                  </div>
+                  <div
+                    className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                    role="progressbar"
+                    aria-valuenow={sec.verificationRate}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`${sec.sectionName} verification rate`}
+                  >
+                    <div
+                      className="h-full rounded-full bg-navy transition-all"
+                      style={{ width: `${sec.verificationRate}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted">
+                    {sec.verifiedCount}/{sec.expectedCount} verified •{" "}
+                    {sec.pendingCount} pending ({sec.publishedItems}{" "}
+                    {sec.publishedItems === 1 ? "item" : "items"})
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Assigned Subjects & Sections Matrix + Verification Queue */}
       <div className="grid gap-5 xl:grid-cols-12">

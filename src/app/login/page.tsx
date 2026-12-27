@@ -50,10 +50,14 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <div className="flex min-h-dvh flex-col justify-center bg-canvas px-4 py-10 sm:px-6">
-      <div className="mx-auto w-full max-w-md space-y-5">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-md space-y-5 focus:outline-none"
+      >
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-xs font-semibold text-muted hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to StudentHub overview
@@ -96,7 +100,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             />
           </CardContent>
         </Card>
-      </div>
+      </main>
     </div>
   );
 }
