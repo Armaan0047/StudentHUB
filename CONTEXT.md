@@ -6,8 +6,8 @@
 
 ## 1. Current Development Stage
 
-- **Current Stage**: **Stage 3 — Complete** (Faculty / Teacher Portal Core — Multi-Section Publishing, Private Uploads, Individual & Bulk Submission Verification/Grading)
-- **Next Stage**: **Stage 4 — Admin Portal Core** (Semester/Section/Subject Management, User Directory & Role/Section Provisioning, and `teacher_subject_sections` Mapping UI)
+- **Current Stage**: **Stage 4 — Complete** (Admin Portal Core — Configurable Academic Structure, User Directory & RBAC Provisioning with Anti-Self-Lockout, and Multi-Section Teacher-Subject-Section Mappings)
+- **Next Stage**: **Stage 5 — Polish, Installable PWA, Analytics & CSV Export** (Installable PWA excluding sensitive/authenticated data from SW cache, deadline/completion analytics & CSV export of verified marks, mobile UX & accessibility polish)
 
 ---
 
@@ -72,6 +72,13 @@
   - `src/app/teacher/layout.tsx` — Dynamic (`force-dynamic`) faculty shell with Overview (`/teacher`), Assignments (`/teacher/assignments`), Labs (`/teacher/labs`), and Submissions (`/teacher/submissions`)
   - `src/app/teacher/page.tsx`, `src/app/teacher/assignments/page.tsx`, `src/app/teacher/labs/page.tsx`, `src/app/teacher/submissions/page.tsx` — Desktop-optimized, responsive faculty workspace pages with route-level `loading.tsx` skeletons and `/teacher/error.tsx` error boundary
   - `src/components/teacher/` — `attachment-manager.tsx`, `assignments-manager.tsx`, `labs-manager.tsx`, `submissions-verifier.tsx`
+- **Admin Portal Core (Stage 4)**:
+  - `src/lib/queries/admin-helpers.ts` — Isomorphic pure helpers for semester/section/subject validation, user role/section/status validation with strict anti-self-lockout protection, bulk student section validation, teacher-subject-section same-semester & duplicate compatibility checks, dataset assemblers, unmapped subject-section gap detection, and overview KPI computation
+  - `src/lib/queries/admin.ts` — Server-only RLS-enforced data access layer loading semesters, sections (with student counts), subjects, profiles directory, `teacher_subject_sections` mappings, unmapped pairs, and institutional KPIs via `createSupabaseServerClient()`
+  - `src/app/admin/actions.ts` — Validated admin-only `@poornima.org` Server Actions (`createSemester`, `updateSemester`, `setActiveSemester`, `deleteSemester`, `createSection`, `updateSection`, `deleteSection`, `createSubject`, `updateSubject`, `deleteSubject`, `updateUserProfile`, `bulkAssignStudentSection`, `createTeacherMapping`, `deleteTeacherMapping`) with dependent-record safe delete, anti-self-lockout guard, multi-section mapping, and `/admin*` + `/teacher*` + `/student*` revalidation
+  - `src/app/admin/layout.tsx` — Dynamic (`force-dynamic`) administration shell with real navigation: Overview (`/admin`), Academics (`/admin/academics`), Users (`/admin/users`), and Mappings (`/admin/mappings`)
+  - `src/app/admin/page.tsx`, `src/app/admin/academics/page.tsx`, `src/app/admin/users/page.tsx`, `src/app/admin/mappings/page.tsx` — Desktop-optimized, responsive admin workspace pages with route-level `loading.tsx` skeletons and `/admin/error.tsx` error boundary
+  - `src/components/admin/` — `academics-manager.tsx`, `users-directory.tsx`, `mappings-manager.tsx`
 
 ### PostgreSQL Schema (`supabase/migrations/`)
 1. `semesters` — Configurable academic years & semesters (seeded with B.Tech 2nd Year Semester 3 & active Semester 4).
@@ -112,7 +119,7 @@
 | **Stage 1** | Foundation (Next.js App Router, strict TS, Tailwind v4, Vitest), PIET Jaipur design system, landing/sign-in & role shells, Supabase schema + RLS + private storage + synthetic seed data, server-side `@poornima.org` auth scaffolding, `CONTEXT.md` | **Completed** |
 | **Stage 2** | Student Portal Core: section-scoped assignments & lab experiments feed, subject & status filters, personal completion checklist (`student_task_progress`), read-only faculty-verified submission view, signed-URL private attachment viewer (`/api/attachments/[id]/signed-url`) | **Completed** |
 | **Stage 3** | Faculty Portal Core: assigned subject-section workspace, create/edit/publish assignments & lab manuals/experiments across one or multiple sections, private PDF/photo upload & delete in `academic-materials`, individual + bulk student roster submission verification, marks & faculty remarks | **Completed** |
-| **Stage 4** | Admin Portal Core: semester/section/subject management, user directory & role/section provisioning (via server-side admin client / RLS), `teacher_subject_sections` mapping UI | Pending |
+| **Stage 4** | Admin Portal Core: semester/section/subject management, user directory & role/section provisioning (via RLS-enforced admin Server Actions with anti-self-lockout), `teacher_subject_sections` mapping UI | **Completed** |
 | **Stage 5** | Polish, Installable PWA, Notifications & Reporting: installable PWA manifest & service worker (strictly excluding sensitive auth, API, signed-URL, and private attachment data from service worker cache), deadline indicators, completion analytics for faculty/admin, CSV export of verified marks, accessibility & mobile UX refinements | Pending |
 | **Stage 6** | Production Hardening & Launch: end-to-end integration tests against Supabase, security audit of RLS, signed URLs & PWA cache isolation, Vercel production deployment checklist, operational runbook | Pending |
 
@@ -133,7 +140,7 @@
 ## 6. Known Issues & Blockers
 
 - **Supabase Environment Provisioning**: Live Google OAuth sign-in requires creating a Supabase project, configuring the Google OAuth provider, running `supabase/migrations/*.sql` (and optionally `supabase/seed.sql` in dev), and setting `.env.local` / Vercel environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`). Until configured, `/login` gracefully surfaces a configuration notice rather than failing with a 500 error.
-- **No blockers** for Stage 4 development.
+- **No blockers** for Stage 5 development.
 
 ---
 
@@ -166,18 +173,25 @@
   - `src/components/teacher/__tests__/teacher-components.test.tsx` (6 tests) — `SubmissionsVerifier` bulk selection & apply, inline marks validation, error state, `AttachmentManager` list & delete, `AssignmentsManager` empty state & multi-section creation
 - `npm run build` (`next build`): **Passed** (all 19 routes including `/teacher`, `/teacher/assignments`, `/teacher/labs`, `/teacher/submissions`, `/api/teacher/attachments`, `/api/teacher/attachments/[id]` + middleware built cleanly)
 
+### Stage 4 Verification
+- `npm run lint` (`eslint .`): **Passed** (0 errors, 0 warnings)
+- `npm run typecheck` (`tsc --noEmit`): **Passed** (0 errors)
+- `npm test` (`vitest run`): **Passed** — 15 test files, 85 tests passing (68 Stage 1–3 tests + 17 new Stage 4 tests):
+  - `src/lib/queries/__tests__/admin-helpers.test.ts` (7 tests) — semester/section/subject validation, anti-self-lockout & student-only section rules, bulk student assignment validation, same-semester & duplicate teacher mapping compatibility, dataset assemblers & overview KPIs
+  - `src/app/admin/__tests__/actions.test.ts` (7 tests) — non-admin rejection, self-demotion/self-deactivation rejection, active semester switching, dependent-record safe semester deletion, section/subject CRUD, bulk student section assignment, multi-section teacher mapping with duplicate skipping & path revalidation
+  - `src/components/admin/__tests__/admin-components.test.tsx` (3 tests) — `AcademicsManager` tab switching & semester creation, `UsersDirectory` self-lockout UI guard & bulk student section assignment, `MappingsManager` unmapped gap pre-fill & multi-section assignment
+- `npm run build` (`next build`): **Passed** (all 22 routes including `/admin`, `/admin/academics`, `/admin/users`, `/admin/mappings` + middleware built cleanly)
+
 ---
 
-## 8. Exact Next Steps for Stage 4 (Admin Portal Core)
+## 8. Exact Next Steps for Stage 5 (Polish, Installable PWA, Analytics & CSV Export)
 
-1. **Admin Data Access Layer (`src/lib/queries/admin.ts`, `src/lib/queries/admin-helpers.ts`)**:
-   - Load institutional semesters, sections (including B.Tech 2nd Year `A–CS`, `B–CS`, `C–CS`, `D–CS(R)` and future semesters), subjects, user profiles directory, and `teacher_subject_sections` mappings via `createSupabaseServerClient()` (RLS-enforced for `admin`).
-2. **Admin Server Actions (`src/app/admin/actions.ts`)**:
-   - CRUD actions for `semesters`, `sections`, and `subjects` with strict validation and active-semester management.
-   - User directory management: update user `role` (`student` | `teacher` | `admin`), `section_id`, `roll_number`, `department`, and `is_active` (strictly preserving `@poornima.org` invariants).
-   - `teacher_subject_sections` mapping management: assign/unassign faculty members to `(subject_id, section_id)` pairs cleanly.
-3. **Admin Portal Routes (`/admin`)**:
-   - Expand `/admin/layout.tsx` (`force-dynamic`) with real navigation: Overview (`/admin`), Academics (`/admin/academics` — semesters, sections, subjects), Users (`/admin/users`), and Faculty Mappings (`/admin/mappings`).
-   - Add route-level `loading.tsx` skeletons and `/admin/error.tsx`.
-4. **Stage 4 Tests & Continuity**:
-   - Add Vitest unit & component tests for admin validation helpers, admin Server Actions (role/domain/mapping guards), and admin management UI; update `CONTEXT.md`.
+1. **Installable PWA with Strict Cache Isolation**:
+   - Add Web App Manifest (`src/app/manifest.ts` or `public/manifest.webmanifest`), app icons, and a service worker that caches ONLY static shell/UI assets while strictly excluding `/api/*`, `/auth/*`, signed URLs, private attachments, and authenticated SSR responses (`Cache-Control: no-store, private`).
+2. **Deadline/Completion Analytics & CSV Export**:
+   - Add faculty and admin completion/submission analytics views (section-wise and subject-wise progress, overdue/due-soon breakdowns).
+   - Add authenticated CSV export of verified marks and submission statuses for assigned faculty and admins (with proper CSV formula-injection escaping).
+3. **Mobile UX & Accessibility Polish**:
+   - Refine keyboard navigation, focus management, ARIA announcements, touch targets, and responsive table/card ergonomics across Student, Faculty, and Admin portals.
+4. **Stage 5 Tests & Continuity**:
+   - Add Vitest tests for PWA cache-exclusion rules, analytics aggregations, CSV export sanitization, and updated UI components; update `CONTEXT.md`.
