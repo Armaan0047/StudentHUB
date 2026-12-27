@@ -401,7 +401,46 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      set_active_semester_atomic: {
+        Args: {
+          p_semester_id: string;
+        };
+        Returns: string;
+      };
+      create_semester_atomic: {
+        Args: {
+          p_academic_year: string;
+          p_year_of_study: number;
+          p_semester_number: number;
+          p_name: string;
+          p_is_active?: boolean;
+        };
+        Returns: string;
+      };
+      update_semester_atomic: {
+        Args: {
+          p_id: string;
+          p_academic_year: string;
+          p_year_of_study: number;
+          p_semester_number: number;
+          p_name: string;
+          p_is_active: boolean;
+        };
+        Returns: string;
+      };
+      get_teacher_progress_summary: {
+        Args: {
+          p_target_type: "assignment" | "lab_experiment";
+          p_target_id: string;
+        };
+        Returns: Array<{
+          total_students: number;
+          completed_count: number;
+          in_progress_count: number;
+          not_started_count: number;
+          completion_rate: number;
+        }>;
+      };
     };
     Enums: {
       app_role: AppRole;

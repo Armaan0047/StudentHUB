@@ -44,7 +44,7 @@ export default async function TeacherSubmissionsPage({
   const rosterResult =
     !dataset.error && targetType && targetId
       ? await getTeacherVerificationRoster(profile, { targetType, targetId })
-      : { target: null, roster: [], error: null };
+      : { target: null, roster: [], progressSummary: null, error: null };
 
   return (
     <div className="space-y-6">
@@ -70,6 +70,7 @@ export default async function TeacherSubmissionsPage({
           labs={dataset.labs}
           selectedTarget={rosterResult.target}
           initialRoster={rosterResult.roster}
+          progressSummary={rosterResult.progressSummary}
           rosterError={rosterResult.error}
         />
       )}

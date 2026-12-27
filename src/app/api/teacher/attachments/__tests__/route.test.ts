@@ -125,6 +125,74 @@ describe("POST /api/teacher/attachments", () => {
     expect(mockStorageUpload).not.toHaveBeenCalled();
   });
 
+  it("rejects spoofed PDF files whose bytes do not match %PDF- header", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: TEACHER_ID, email: "faculty.synth1@poornima.org" } },
+      error: null,
+    });
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "profiles") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: TEACHER_ID, role: "teacher", is_active: true },
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      if (table === "assignments") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: ASSIGNMENT_ID,
+                  subject_id: SUBJECT_ID,
+                  section_id: SECTION_ID,
+                },
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      if (table === "teacher_subject_sections") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: "map-1" },
+                    error: null,
+                  }),
+                })),
+              })),
+            })),
+          })),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const fd = new FormData();
+    fd.append("targetType", "assignment");
+    fd.append("targetId", ASSIGNMENT_ID);
+    fd.append(
+      "file",
+      new File(["<script>alert(1)</script>"], "fake.pdf", {
+        type: "application/pdf",
+      }),
+    );
+
+    const res = await POST(makeUploadRequest(fd));
+    expect(res.status).toBe(400);
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+  });
+
   it("uploads PDF to private bucket under RLS path, saves metadata, and omits storage_path", async () => {
     mockGetUser.mockResolvedValue({
       data: { user: { id: TEACHER_ID, email: "faculty.synth1@poornima.org" } },
@@ -337,7 +405,19 @@ describe("DELETE /api/teacher/attachments/[id]", () => {
       error: null,
     });
 
-    const mockDeleteEq = vi.fn().mockResolvedValue({ error: null });
+    const mockDeleteSingle = vi.fn().mockResolvedValue({
+      data: {
+        id: ATTACHMENT_ID,
+        storage_bucket: "academic-materials",
+        storage_path: `sections/${SECTION_ID}/subjects/${SUBJECT_ID}/assignments/${ASSIGNMENT_ID}/uuid-notes.pdf`,
+      },
+      error: null,
+    });
+    const mockDeleteEq = vi.fn(() => ({
+      select: vi.fn(() => ({
+        single: mockDeleteSingle,
+      })),
+    }));
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "profiles") {
@@ -402,7 +482,80 @@ describe("DELETE /api/teacher/attachments/[id]", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store, private");
     expect(body.deletedId).toBe(ATTACHMENT_ID);
-    expect(mockStorageRemove).toHaveBeenCalledTimes(1);
     expect(mockDeleteEq).toHaveBeenCalledWith("id", ATTACHMENT_ID);
+    expect(mockStorageRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps storage object intact if DB metadata deletion fails", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: TEACHER_ID, email: "faculty.synth1@poornima.org" } },
+      error: null,
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "profiles") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: TEACHER_ID, role: "teacher", is_active: true },
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      if (table === "attachments") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: ATTACHMENT_ID,
+                  storage_bucket: "academic-materials",
+                  storage_path: `sections/${SECTION_ID}/subjects/${SUBJECT_ID}/assignments/${ASSIGNMENT_ID}/uuid-notes.pdf`,
+                  subject_id: SUBJECT_ID,
+                  section_id: SECTION_ID,
+                },
+                error: null,
+              }),
+            })),
+          })),
+          delete: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              select: vi.fn(() => ({
+                single: vi.fn().mockResolvedValue({
+                  data: null,
+                  error: { message: "rls blocked" },
+                }),
+              })),
+            })),
+          })),
+        };
+      }
+      if (table === "teacher_subject_sections") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                eq: vi.fn(() => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: "map-1" },
+                    error: null,
+                  }),
+                })),
+              })),
+            })),
+          })),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const res = await DELETE(makeDeleteRequest(ATTACHMENT_ID), {
+      params: Promise.resolve({ id: ATTACHMENT_ID }),
+    });
+    expect(res.status).toBe(500);
+    expect(mockStorageRemove).not.toHaveBeenCalled();
   });
 });

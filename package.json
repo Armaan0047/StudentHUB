@@ -33,9 +33,14 @@
     "@vitejs/plugin-react": "^4.4.1",
     "eslint": "^9.27.0",
     "eslint-config-next": "^15.3.2",
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3",
-    "vitest": "^3.1.4"
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "postcss": "^8.5.35",
+    "parse5": "^8.1.1",
+    "tinypool": "^2.2.0"
   }
 }

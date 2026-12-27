@@ -107,28 +107,35 @@ export async function DELETE(
     }
   }
 
-  const { error: storageError } = await supabase.storage
-    .from(attachment.storage_bucket)
-    .remove([attachment.storage_path]);
-
-  if (storageError) {
-    return jsonNoStore(
-      { error: "Unable to delete file from private storage. Please try again." },
-      502,
-    );
-  }
-
-  const { error: deleteError } = await supabase
+  // Delete DB metadata first so a DB/RLS failure never destroys an active storage object.
+  const { data: deletedRow, error: deleteError } = await supabase
     .from("attachments")
     .delete()
-    .eq("id", attachment.id);
+    .eq("id", attachment.id)
+    .select("id, storage_bucket, storage_path")
+    .single();
 
-  if (deleteError) {
+  if (deleteError || !deletedRow) {
     return jsonNoStore(
-      { error: "File removed from storage, but metadata deletion failed." },
+      { error: "Unable to delete attachment metadata. File was kept intact." },
       500,
     );
   }
 
-  return jsonNoStore({ deletedId: attachment.id }, 200);
+  const { error: storageError } = await supabase.storage
+    .from(deletedRow.storage_bucket)
+    .remove([deletedRow.storage_path]);
+
+  if (storageError) {
+    return jsonNoStore(
+      {
+        deletedId: deletedRow.id,
+        warning:
+          "Attachment metadata removed, but storage object cleanup failed and should be retried.",
+      },
+      200,
+    );
+  }
+
+  return jsonNoStore({ deletedId: deletedRow.id }, 200);
 }

@@ -38,3 +38,6 @@ next-env.d.ts
 *.pem
 .vscode/*
 !.vscode/extensions.json
+
+# Supabase CLI temp
+supabase/.temp/

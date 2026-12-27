@@ -240,6 +240,55 @@ describe("Stage 6 Security & Contract Invariants", () => {
     });
   });
 
+  describe("Phase 2 security remediation migration invariants", () => {
+    const remediation = readRepoFile(
+      "supabase/migrations/20260101000003_security_remediation.sql",
+    );
+
+    it("enforces ON DELETE RESTRICT, marks integrity, admin self-lockout, attachment consistency, atomic semesters, and privacy-preserving progress RPC", () => {
+      expect(remediation).toContain("ON DELETE RESTRICT");
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.enforce_submission_marks_integrity()",
+      );
+      expect(remediation).toContain(
+        "CREATE TRIGGER trg_submissions_enforce_marks_integrity",
+      );
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.prevent_assignment_max_marks_below_existing()",
+      );
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.prevent_lab_max_marks_below_existing()",
+      );
+      expect(remediation).toContain("Self-lockout protection");
+      expect(remediation).toContain("last active administrator");
+      expect(remediation).toContain(
+        "CREATE TRIGGER trg_profiles_prevent_admin_delete_lockout",
+      );
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.enforce_attachment_consistency()",
+      );
+      expect(remediation).toContain(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_semesters_single_active",
+      );
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.set_active_semester_atomic(p_semester_id uuid)",
+      );
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.create_semester_atomic(",
+      );
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.update_semester_atomic(",
+      );
+      expect(remediation).toContain(
+        "CREATE OR REPLACE FUNCTION public.get_teacher_progress_summary(",
+      );
+      // Must NOT expose raw student_task_progress rows to teachers
+      expect(remediation).not.toMatch(
+        /CREATE POLICY\s+.*progress.*teacher/i,
+      );
+    });
+  });
+
   describe("supabase/seed.sql contract: exactly 4 B.Tech 2nd-year sections & strictly synthetic data", () => {
     const seedSql = readRepoFile("supabase/seed.sql");
 

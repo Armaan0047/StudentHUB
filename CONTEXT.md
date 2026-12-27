@@ -6,8 +6,9 @@
 
 ## 1. Current Development Stage
 
-- **Current Stage**: **All 6 Stages Complete** (Stage 6: Production Hardening, Security Audit, Automated Security/Contract Verification Suite, Production Deployment Guide & Operational Runbook)
-- **Pending Core Features**: **Zero** — all planned Student, Faculty, Admin, Private Storage, PWA, Reporting/CSV Export, Accessibility, Security Hardening, and Deployment Documentation deliverables are implemented and verified.
+- **Current Stage**: **Phase 1 & Phase 2 Complete — Ready for Phase 3 (Supabase Backend Provisioning & OAuth)**
+- **Active Branch**: `main` (consolidated from `stitch/stage-6-production-hardening-audit-docs-jm0-7c60dec7-be53-4bd9-afa8-3c09741d53fe`, which linearly includes all 6 stages)
+- **Pending Work**: Phase 3 (dedicated Supabase project + migrations + `@poornima.org` Google OAuth + first-admin bootstrap), Phase 4 (live DB E2E verification), Phase 5 (Vercel staging deployment & sign-off before public launch).
 
 ---
 
@@ -162,6 +163,32 @@ StudentHub is code-complete and verified locally, and intentionally **not public
   - `GET /sw.js` → `200 OK` with `Cache-Control: no-cache, no-store, must-revalidate` and `Service-Worker-Allowed: /`
   - `GET /student` (without Supabase env) → `307 Temporary Redirect` to `/login?error=missing_config` with `Cache-Control: no-store, private` and `Pragma: no-cache`
   - Headless Chrome screenshots of `/`, `/login`, and `/offline` inspected and confirmed clean layout with zero clipping or overflow.
+
+### Phase 2 Security Remediation Results
+- **Dependency Audit (`npm audit`)**: **0 vulnerabilities** (resolved all 7 reported vulnerabilities: 2 moderate, 3 high, 2 critical)
+  - Upgraded `vitest` (`^5.1.2`) and `jsdom` (`^31.3.0`)
+  - Applied `overrides` for `postcss` (`^8.5.35`, deduped across `next@15.5.31`, `vite`, and `@tailwindcss/postcss`), `parse5` (`^8.1.1`), and `tinypool` (`^2.2.0`)
+- **Database Migration (`supabase/migrations/20260101000003_security_remediation.sql`)**:
+  - Converted 17 destructive `ON DELETE CASCADE` foreign keys on academic records (`profiles`, `teacher_subject_sections`, `assignments`, `lab_experiments`, `attachments`, `student_task_progress`, `submissions`) to `ON DELETE RESTRICT`
+  - Added DB-level marks integrity trigger (`enforce_submission_marks_integrity`), verifier audit field normalization, and `max_marks` lowering guards (`prevent_assignment_max_marks_below_existing`, `prevent_lab_max_marks_below_existing`)
+  - Enforced DB-level admin self-lockout and last-active-admin protection on both `UPDATE` and `DELETE` (`prevent_profile_privilege_escalation`, `prevent_admin_lockout_on_delete`) with advisory locking
+  - Added `enforce_attachment_consistency` trigger validating parent `(section_id, subject_id)` match and canonical `storage_path` prefix; hardened `storage.objects` policies with `safe_parse_uuid` and explicit `is_published = true` check for students
+  - Added partial unique index `idx_semesters_single_active` and atomic transactional RPCs (`set_active_semester_atomic`, `create_semester_atomic`, `update_semester_atomic`)
+  - Added privacy-preserving aggregate RPC `get_teacher_progress_summary` returning section-level completion counts only (no student IDs, names, or `personal_notes` exposed)
+- **Application Hardening**:
+  - `src/app/admin/actions.ts` now uses transactional semester RPCs and surfaces DB `42501`/`23514` safety errors cleanly
+  - `src/app/teacher/actions.ts` blocks deletion of assignments/lab experiments with existing submissions, progress, or attachments (recommending unpublish instead) and surfaces `23514` marks integrity errors
+  - `src/app/api/teacher/attachments/route.ts` enforces magic-byte signature verification for PDF, JPEG, PNG, and WebP uploads
+  - `src/app/api/teacher/attachments/[id]/route.ts` deletes DB metadata before removing private storage objects so DB failures never destroy live files
+  - `src/lib/queries/teacher.ts`, `src/app/teacher/submissions/page.tsx`, and `src/components/teacher/submissions-verifier.tsx` surface the aggregated self-reported completion summary while keeping individual student checklists private
+- **Verification**:
+  - `npm run lint`: **Passed** (0 errors, 0 warnings)
+  - `npm run typecheck`: **Passed** (0 errors)
+  - `npm test`: **Passed** — **21 test files, 131 tests passing** (+5 new Phase 2 remediation tests)
+  - `npm run build`: **Passed** — all 24 App Router routes + `Middleware` compiled cleanly
+- **External Blockers for Phase 3**:
+  - Supabase CLI is not authenticated (`AccessTokenRequiredError`) — requires user sign-in (`supabase login` or `SUPABASE_ACCESS_TOKEN`) or dedicated Supabase project credentials to proceed without touching existing Supabase projects.
+  - Google OAuth Client ID and Secret (restricted to `@poornima.org`) required for Auth configuration.
 
 ---
 

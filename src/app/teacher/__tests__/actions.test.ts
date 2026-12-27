@@ -30,6 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import {
   bulkVerifySubmissions,
   createAssignment,
+  deleteAssignment,
   verifyStudentSubmission,
 } from "@/app/teacher/actions";
 
@@ -549,5 +550,83 @@ describe("Teacher Server Actions", () => {
     expect(result.data?.updatedCount).toBe(2);
     expect(mockRevalidatePath).toHaveBeenCalledWith("/teacher/submissions");
     expect(mockRevalidatePath).toHaveBeenCalledWith("/student/submissions");
+  });
+
+  it("deleteAssignment refuses deletion when historical submissions or progress exist", async () => {
+    mockActiveTeacherAuth();
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "profiles") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: TEACHER_ID, role: "teacher", is_active: true },
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      if (table === "assignments") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: ASSIGN_ID,
+                  subject_id: SUBJECT_ID,
+                  section_id: SEC_A_ID,
+                },
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      if (table === "teacher_subject_sections") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                in: vi.fn().mockResolvedValue({
+                  data: [{ section_id: SEC_A_ID }],
+                  error: null,
+                }),
+              })),
+            })),
+          })),
+        };
+      }
+      if (table === "submissions") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              limit: vi.fn().mockResolvedValue({
+                data: [{ id: "sub-hist-1" }],
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      if (table === "student_task_progress") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              limit: vi.fn().mockResolvedValue({
+                data: [],
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const result = await deleteAssignment({ id: ASSIGN_ID });
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/Unpublish/i);
   });
 });

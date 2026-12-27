@@ -26,6 +26,58 @@ function jsonNoStore(body: Record<string, unknown>, status: number) {
   });
 }
 
+function matchesMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
+  if (mimeType === "application/pdf") {
+    // %PDF-
+    return (
+      bytes.length >= 5 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46 &&
+      bytes[4] === 0x2d
+    );
+  }
+  if (mimeType === "image/jpeg") {
+    // FF D8 FF
+    return (
+      bytes.length >= 3 &&
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[2] === 0xff
+    );
+  }
+  if (mimeType === "image/png") {
+    // 89 50 4E 47 0D 0A 1A 0A
+    return (
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (mimeType === "image/webp") {
+    // RIFF....WEBP
+    return (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
+
 export async function POST(request: NextRequest) {
   if (!hasSupabasePublicEnv()) {
     return jsonNoStore(
@@ -159,6 +211,16 @@ export async function POST(request: NextRequest) {
   });
 
   const fileBuffer = new Uint8Array(await rawFile.arrayBuffer());
+
+  if (!matchesMagicBytes(fileBuffer, fileCheck.value.mimeType)) {
+    return jsonNoStore(
+      {
+        error:
+          "File contents do not match the declared PDF, JPEG, PNG, or WebP format.",
+      },
+      400,
+    );
+  }
 
   const { error: uploadError } = await supabase.storage
     .from(PRIVATE_STORAGE_BUCKET)

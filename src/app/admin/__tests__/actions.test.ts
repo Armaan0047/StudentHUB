@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockRevalidatePath = vi.fn();
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
+const mockRpc = vi.fn();
 const mockHasSupabasePublicEnv = vi.fn();
 
 vi.mock("next/cache", () => ({
@@ -19,6 +20,7 @@ vi.mock("@/lib/supabase/server", () => ({
       getUser: mockGetUser,
     },
     from: mockFrom,
+    rpc: mockRpc,
   })),
 }));
 
@@ -29,6 +31,7 @@ import {
   createSubject,
   createTeacherMapping,
   deleteSemester,
+  setActiveSemester,
   updateUserProfile,
 } from "@/app/admin/actions";
 
@@ -129,13 +132,9 @@ describe("Admin Server Actions", () => {
     expect(deactivate.error).toMatch(/deactivate/i);
   });
 
-  it("creates an active semester, deactivates prior active semester, and revalidates paths", async () => {
+  it("creates an active semester atomically via RPC and revalidates paths", async () => {
     mockActiveAdminAuth();
-
-    const mockDeactivateEq = vi.fn().mockResolvedValue({ error: null });
-    const mockInsertSingle = vi
-      .fn()
-      .mockResolvedValue({ data: { id: SEM_4_ID }, error: null });
+    mockRpc.mockResolvedValue({ data: SEM_4_ID, error: null });
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "profiles") {
@@ -147,14 +146,6 @@ describe("Admin Server Actions", () => {
                 error: null,
               }),
             })),
-          })),
-        };
-      }
-      if (table === "semesters") {
-        return {
-          update: vi.fn(() => ({ eq: mockDeactivateEq })),
-          insert: vi.fn(() => ({
-            select: vi.fn(() => ({ single: mockInsertSingle })),
           })),
         };
       }
@@ -170,9 +161,43 @@ describe("Admin Server Actions", () => {
 
     expect(res.ok).toBe(true);
     expect(res.data?.id).toBe(SEM_4_ID);
-    expect(mockDeactivateEq).toHaveBeenCalledWith("is_active", true);
+    expect(mockRpc).toHaveBeenCalledWith("create_semester_atomic", {
+      p_academic_year: "2025-26",
+      p_year_of_study: 2,
+      p_semester_number: 4,
+      p_name: "B.Tech 2nd Year — Semester 4",
+      p_is_active: true,
+    });
     expect(mockRevalidatePath).toHaveBeenCalledWith("/admin");
     expect(mockRevalidatePath).toHaveBeenCalledWith("/student");
+  });
+
+  it("switches active semester atomically via set_active_semester_atomic RPC", async () => {
+    mockActiveAdminAuth();
+    mockRpc.mockResolvedValue({ data: SEM_4_ID, error: null });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "profiles") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: ADMIN_ID, role: "admin", is_active: true },
+                error: null,
+              }),
+            })),
+          })),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const res = await setActiveSemester(SEM_4_ID);
+    expect(res.ok).toBe(true);
+    expect(res.data?.id).toBe(SEM_4_ID);
+    expect(mockRpc).toHaveBeenCalledWith("set_active_semester_atomic", {
+      p_semester_id: SEM_4_ID,
+    });
   });
 
   it("prevents deleting a semester when dependent sections or subjects exist", async () => {

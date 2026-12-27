@@ -69,9 +69,18 @@ export interface TeacherVerificationTargetMeta {
   isPublished: boolean;
 }
 
+export interface TeacherProgressSummary {
+  totalStudents: number;
+  completedCount: number;
+  inProgressCount: number;
+  notStartedCount: number;
+  completionRate: number;
+}
+
 export interface TeacherVerificationRosterResult {
   target: TeacherVerificationTargetMeta | null;
   roster: RosterStudentRow[];
+  progressSummary: TeacherProgressSummary | null;
   error: string | null;
 }
 
@@ -456,6 +465,7 @@ export async function getTeacherVerificationRoster(
       return {
         target: null,
         roster: [],
+        progressSummary: null,
         error: "Assignment not found or you are not assigned to this section.",
       };
     }
@@ -477,6 +487,7 @@ export async function getTeacherVerificationRoster(
       return {
         target: null,
         roster: [],
+        progressSummary: null,
         error:
           "Lab experiment not found or you are not assigned to this section.",
       };
@@ -505,6 +516,7 @@ export async function getTeacherVerificationRoster(
       return {
         target: null,
         roster: [],
+        progressSummary: null,
         error: "You are not assigned to grade this subject and section.",
       };
     }
@@ -529,24 +541,35 @@ export async function getTeacherVerificationRoster(
         .from("submissions")
         .select("*")
         .eq(targetColumn, params.targetId),
-      // Optional student_task_progress summary (RLS may return empty for teachers)
-      supabase
-        .from("student_task_progress")
-        .select("*")
-        .eq(targetColumn, params.targetId),
+      // Privacy-preserving aggregate completion counts (never exposes individual notes/statuses)
+      supabase.rpc("get_teacher_progress_summary", {
+        p_target_type: params.targetType,
+        p_target_id: params.targetId,
+      }),
     ]);
 
   if (studentsRes.error || submissionsRes.error) {
     return {
       target: null,
       roster: [],
+      progressSummary: null,
       error: "Unable to load the student roster or submissions right now.",
     };
   }
 
-  const progressRows: ProgressRow[] = progressRes.error
-    ? []
-    : (progressRes.data ?? []);
+  // Keep per-student personal checklists strictly private (empty array for teacher roster rows).
+  const progressRows: ProgressRow[] = [];
+
+  const summaryRow = !progressRes.error ? progressRes.data?.[0] : undefined;
+  const progressSummary: TeacherProgressSummary | null = summaryRow
+    ? {
+        totalStudents: Number(summaryRow.total_students ?? 0),
+        completedCount: Number(summaryRow.completed_count ?? 0),
+        inProgressCount: Number(summaryRow.in_progress_count ?? 0),
+        notStartedCount: Number(summaryRow.not_started_count ?? 0),
+        completionRate: Number(summaryRow.completion_rate ?? 0),
+      }
+    : null;
 
   const roster = assembleSectionRoster({
     students: studentsRes.data ?? [],
@@ -570,5 +593,5 @@ export async function getTeacherVerificationRoster(
     isPublished,
   };
 
-  return { target, roster, error: null };
+  return { target, roster, progressSummary, error: null };
 }

@@ -42,7 +42,10 @@ import {
   type TeacherLabExperimentItem,
   type TeacherSubjectGroup,
 } from "@/lib/queries/teacher-helpers";
-import type { TeacherVerificationTargetMeta } from "@/lib/queries/teacher";
+import type {
+  TeacherProgressSummary,
+  TeacherVerificationTargetMeta,
+} from "@/lib/queries/teacher";
 import type { SubmissionStatus } from "@/lib/supabase/database.types";
 
 export interface SubmissionsVerifierProps {
@@ -51,6 +54,7 @@ export interface SubmissionsVerifierProps {
   labs: TeacherLabExperimentItem[];
   selectedTarget: TeacherVerificationTargetMeta | null;
   initialRoster: RosterStudentRow[];
+  progressSummary?: TeacherProgressSummary | null;
   rosterError: string | null;
 }
 
@@ -105,6 +109,7 @@ export function SubmissionsVerifier({
   labs,
   selectedTarget,
   initialRoster,
+  progressSummary,
   rosterError,
 }: SubmissionsVerifierProps) {
   const router = useRouter();
@@ -686,6 +691,37 @@ export function SubmissionsVerifier({
               </CardContent>
             </Card>
           </div>
+
+          {progressSummary ? (
+            <Card className="border-border bg-canvas/60">
+              <CardContent className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-ink">
+                    Section Self-Reported Completion (Privacy-Preserving Aggregate)
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Individual student checklists and personal notes remain
+                    private. Aggregate counts only: {progressSummary.completedCount}{" "}
+                    completed • {progressSummary.inProgressCount} in progress •{" "}
+                    {progressSummary.notStartedCount} not started of{" "}
+                    {progressSummary.totalStudents} students.
+                  </p>
+                </div>
+                <Badge
+                  variant={
+                    progressSummary.completionRate >= 75
+                      ? "success"
+                      : progressSummary.completionRate >= 40
+                        ? "info"
+                        : "outline"
+                  }
+                  className="shrink-0"
+                >
+                  {Math.round(progressSummary.completionRate)}% Self-Completed
+                </Badge>
+              </CardContent>
+            </Card>
+          ) : null}
 
           {banner ? (
             banner.type === "success" ? (

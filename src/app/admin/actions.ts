@@ -120,33 +120,18 @@ export async function createSemester(
 
   const { supabase } = auth.ctx;
 
-  if (validated.data.isActive) {
-    const { error: deactivateError } = await supabase
-      .from("semesters")
-      .update({ is_active: false })
-      .eq("is_active", true);
+  const { data: createdId, error } = await supabase.rpc(
+    "create_semester_atomic",
+    {
+      p_academic_year: validated.data.academicYear,
+      p_year_of_study: validated.data.yearOfStudy,
+      p_semester_number: validated.data.semesterNumber,
+      p_name: validated.data.name,
+      p_is_active: validated.data.isActive,
+    },
+  );
 
-    if (deactivateError) {
-      return {
-        ok: false,
-        error: "Unable to deactivate the current active semester.",
-      };
-    }
-  }
-
-  const { data, error } = await supabase
-    .from("semesters")
-    .insert({
-      academic_year: validated.data.academicYear,
-      year_of_study: validated.data.yearOfStudy,
-      semester_number: validated.data.semesterNumber,
-      name: validated.data.name,
-      is_active: validated.data.isActive,
-    })
-    .select("id")
-    .single();
-
-  if (error || !data) {
+  if (error || !createdId) {
     if (error?.code === "23505") {
       return {
         ok: false,
@@ -157,7 +142,7 @@ export async function createSemester(
   }
 
   revalidateAllPortalPaths();
-  return { ok: true, data: { id: data.id } };
+  return { ok: true, data: { id: createdId } };
 }
 
 export async function updateSemester(
@@ -171,33 +156,17 @@ export async function updateSemester(
 
   const { supabase } = auth.ctx;
 
-  if (validated.data.isActive) {
-    const { error: deactivateError } = await supabase
-      .from("semesters")
-      .update({ is_active: false })
-      .neq("id", validated.data.id)
-      .eq("is_active", true);
-
-    if (deactivateError) {
-      return {
-        ok: false,
-        error: "Unable to switch the active semester.",
-      };
-    }
-  }
-
-  const { data, error } = await supabase
-    .from("semesters")
-    .update({
-      academic_year: validated.data.academicYear,
-      year_of_study: validated.data.yearOfStudy,
-      semester_number: validated.data.semesterNumber,
-      name: validated.data.name,
-      is_active: validated.data.isActive,
-    })
-    .eq("id", validated.data.id)
-    .select("id")
-    .maybeSingle();
+  const { data: updatedId, error } = await supabase.rpc(
+    "update_semester_atomic",
+    {
+      p_id: validated.data.id,
+      p_academic_year: validated.data.academicYear,
+      p_year_of_study: validated.data.yearOfStudy,
+      p_semester_number: validated.data.semesterNumber,
+      p_name: validated.data.name,
+      p_is_active: validated.data.isActive,
+    },
+  );
 
   if (error) {
     if (error.code === "23505") {
@@ -206,15 +175,18 @@ export async function updateSemester(
         error: `Semester ${validated.data.semesterNumber} for academic year ${validated.data.academicYear} already exists.`,
       };
     }
+    if (error.code === "P0002") {
+      return { ok: false, error: "Semester not found." };
+    }
     return { ok: false, error: "Unable to update semester. Please try again." };
   }
 
-  if (!data) {
+  if (!updatedId) {
     return { ok: false, error: "Semester not found." };
   }
 
   revalidateAllPortalPaths();
-  return { ok: true, data: { id: data.id } };
+  return { ok: true, data: { id: updatedId } };
 }
 
 export async function setActiveSemester(
@@ -229,40 +201,25 @@ export async function setActiveSemester(
 
   const { supabase } = auth.ctx;
 
-  const { data: target, error: findError } = await supabase
-    .from("semesters")
-    .select("id")
-    .eq("id", semesterId)
-    .maybeSingle();
+  const { data: activeId, error: switchError } = await supabase.rpc(
+    "set_active_semester_atomic",
+    {
+      p_semester_id: semesterId,
+    },
+  );
 
-  if (findError || !target) {
-    return { ok: false, error: "Semester not found." };
-  }
-
-  const { error: deactivateError } = await supabase
-    .from("semesters")
-    .update({ is_active: false })
-    .neq("id", semesterId)
-    .eq("is_active", true);
-
-  if (deactivateError) {
+  if (switchError || !activeId) {
+    if (switchError?.code === "P0002") {
+      return { ok: false, error: "Semester not found." };
+    }
     return {
       ok: false,
-      error: "Unable to deactivate the previously active semester.",
+      error: "Unable to switch the active semester atomically. Please try again.",
     };
   }
 
-  const { error: activateError } = await supabase
-    .from("semesters")
-    .update({ is_active: true })
-    .eq("id", semesterId);
-
-  if (activateError) {
-    return { ok: false, error: "Unable to activate the selected semester." };
-  }
-
   revalidateAllPortalPaths();
-  return { ok: true, data: { id: semesterId } };
+  return { ok: true, data: { id: activeId } };
 }
 
 export async function deleteSemester(
@@ -642,6 +599,14 @@ export async function updateUserProfile(
       return {
         ok: false,
         error: `Roll number "${validated.data.rollNumber}" is already assigned to another account.`,
+      };
+    }
+    if (error.code === "42501" || error.code === "23514") {
+      return {
+        ok: false,
+        error:
+          error.message ||
+          "This profile change is blocked by administrator safety rules.",
       };
     }
     return {

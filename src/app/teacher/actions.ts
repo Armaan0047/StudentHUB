@@ -5,7 +5,6 @@ import { isAllowedCollegeEmail } from "@/lib/auth/domain";
 import {
   isValidUuid,
   isVerifiedLikeStatus,
-  PRIVATE_STORAGE_BUCKET,
   validateBulkVerifySubmissionsInput,
   validateCreateAssignmentInput,
   validateCreateLabExperimentInput,
@@ -257,6 +256,14 @@ export async function updateAssignment(
     .eq("id", id);
 
   if (updateError) {
+    if (updateError.code === "23514") {
+      return {
+        ok: false,
+        error:
+          updateError.message ||
+          "Cannot update max marks below an existing student submission score.",
+      };
+    }
     return {
       ok: false,
       error: "Could not update assignment. Please try again.",
@@ -350,16 +357,54 @@ export async function deleteAssignment(input: {
     return { ok: false, error: mappingCheck.error };
   }
 
-  const { data: attachments } = await ctx.supabase
-    .from("attachments")
-    .select("storage_path")
-    .eq("assignment_id", input.id);
+  // Preserve historical academic records: never delete coursework with submissions or progress.
+  const [subCheck, progCheck] = await Promise.all([
+    ctx.supabase
+      .from("submissions")
+      .select("id")
+      .eq("assignment_id", input.id)
+      .limit(1),
+    ctx.supabase
+      .from("student_task_progress")
+      .select("id")
+      .eq("assignment_id", input.id)
+      .limit(1),
+  ]);
 
-  const storagePaths = (attachments ?? []).map((a) => a.storage_path);
-  if (storagePaths.length > 0) {
-    await ctx.supabase.storage
-      .from(PRIVATE_STORAGE_BUCKET)
-      .remove(storagePaths);
+  if (subCheck.error || progCheck.error) {
+    return {
+      ok: false,
+      error: "Unable to verify dependent academic records before deletion.",
+    };
+  }
+
+  if ((subCheck.data?.length ?? 0) > 0 || (progCheck.data?.length ?? 0) > 0) {
+    return {
+      ok: false,
+      error:
+        "Cannot delete an assignment with existing student progress or submission records. Unpublish it instead to preserve academic history.",
+    };
+  }
+
+  const { data: attachmentCheck, error: attachmentCheckError } =
+    await ctx.supabase
+      .from("attachments")
+      .select("id, storage_path")
+      .eq("assignment_id", input.id);
+
+  if (attachmentCheckError) {
+    return {
+      ok: false,
+      error: "Unable to verify attachments before deleting assignment.",
+    };
+  }
+
+  if ((attachmentCheck?.length ?? 0) > 0) {
+    return {
+      ok: false,
+      error:
+        "Remove attached files from this assignment before deleting it, or unpublish it to keep materials archived.",
+    };
   }
 
   const { error: deleteError } = await ctx.supabase
@@ -368,6 +413,13 @@ export async function deleteAssignment(input: {
     .eq("id", input.id);
 
   if (deleteError) {
+    if (deleteError.code === "23503") {
+      return {
+        ok: false,
+        error:
+          "Cannot delete this assignment because historical academic records reference it. Unpublish it instead.",
+      };
+    }
     return {
       ok: false,
       error: "Could not delete assignment. Please try again.",
@@ -514,6 +566,14 @@ export async function updateLabExperiment(
 
   if (updateError) {
     const isDuplicate = updateError.code === "23505";
+    if (updateError.code === "23514") {
+      return {
+        ok: false,
+        error:
+          updateError.message ||
+          "Cannot update max marks below an existing student submission score.",
+      };
+    }
     return {
       ok: false,
       error: isDuplicate
@@ -613,16 +673,54 @@ export async function deleteLabExperiment(input: {
     return { ok: false, error: mappingCheck.error };
   }
 
-  const { data: attachments } = await ctx.supabase
-    .from("attachments")
-    .select("storage_path")
-    .eq("lab_experiment_id", input.id);
+  // Preserve historical academic records: never delete coursework with submissions or progress.
+  const [subCheck, progCheck] = await Promise.all([
+    ctx.supabase
+      .from("submissions")
+      .select("id")
+      .eq("lab_experiment_id", input.id)
+      .limit(1),
+    ctx.supabase
+      .from("student_task_progress")
+      .select("id")
+      .eq("lab_experiment_id", input.id)
+      .limit(1),
+  ]);
 
-  const storagePaths = (attachments ?? []).map((a) => a.storage_path);
-  if (storagePaths.length > 0) {
-    await ctx.supabase.storage
-      .from(PRIVATE_STORAGE_BUCKET)
-      .remove(storagePaths);
+  if (subCheck.error || progCheck.error) {
+    return {
+      ok: false,
+      error: "Unable to verify dependent academic records before deletion.",
+    };
+  }
+
+  if ((subCheck.data?.length ?? 0) > 0 || (progCheck.data?.length ?? 0) > 0) {
+    return {
+      ok: false,
+      error:
+        "Cannot delete a lab experiment with existing student progress or submission records. Unpublish it instead to preserve academic history.",
+    };
+  }
+
+  const { data: attachmentCheck, error: attachmentCheckError } =
+    await ctx.supabase
+      .from("attachments")
+      .select("id, storage_path")
+      .eq("lab_experiment_id", input.id);
+
+  if (attachmentCheckError) {
+    return {
+      ok: false,
+      error: "Unable to verify attachments before deleting lab experiment.",
+    };
+  }
+
+  if ((attachmentCheck?.length ?? 0) > 0) {
+    return {
+      ok: false,
+      error:
+        "Remove attached files from this lab experiment before deleting it, or unpublish it to keep materials archived.",
+    };
   }
 
   const { error: deleteError } = await ctx.supabase
@@ -631,6 +729,13 @@ export async function deleteLabExperiment(input: {
     .eq("id", input.id);
 
   if (deleteError) {
+    if (deleteError.code === "23503") {
+      return {
+        ok: false,
+        error:
+          "Cannot delete this lab experiment because historical academic records reference it. Unpublish it instead.",
+      };
+    }
     return {
       ok: false,
       error: "Could not delete lab experiment. Please try again.",
@@ -752,6 +857,14 @@ export async function verifyStudentSubmission(
       .single();
 
     if (updateError || !updated) {
+      if (updateError?.code === "23514") {
+        return {
+          ok: false,
+          error:
+            updateError.message ||
+            "Marks violate coursework maximum marks or student section integrity.",
+        };
+      }
       return {
         ok: false,
         error: "Could not save submission verification. Please try again.",
@@ -805,6 +918,14 @@ export async function verifyStudentSubmission(
     .single();
 
   if (insertError || !inserted) {
+    if (insertError?.code === "23514") {
+      return {
+        ok: false,
+        error:
+          insertError.message ||
+          "Marks violate coursework maximum marks or student section integrity.",
+      };
+    }
     return {
       ok: false,
       error: "Could not record submission verification. Please try again.",
