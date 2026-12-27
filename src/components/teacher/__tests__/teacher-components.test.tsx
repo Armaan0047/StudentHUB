@@ -238,6 +238,96 @@ describe("SubmissionsVerifier component", () => {
     ).toBeInTheDocument();
   });
 
+  it("exports verified marks CSV via /api/teacher/submissions/export when clicking Export CSV", async () => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Roll Number,Student Name\r\nPIET24CS001,Aarav\r\n", {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition":
+            'attachment; filename="studenthub-4cs4-05-sec-a-assignment-er.csv"',
+          "Cache-Control": "no-store, private",
+        },
+      }),
+    );
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    const createObjectUrlMock = vi.fn().mockReturnValue("blob:mock-csv");
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: createObjectUrlMock,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: revokeObjectUrlMock,
+    });
+
+    try {
+      render(
+        <SubmissionsVerifier
+          subjectGroups={subjectGroups}
+          assignments={sampleAssignments}
+          labs={[]}
+          selectedTarget={{
+            id: ASSIGN_ID,
+            targetType: "assignment",
+            title: "ER Diagram & Normalization",
+            experimentNumber: null,
+            subjectId: SUBJ_ID,
+            subjectCode: "4CS4-05",
+            subjectName: "Database Management Systems",
+            sectionId: SEC_A_ID,
+            sectionCode: "A",
+            sectionName: "Section A — CS",
+            dueAt: null,
+            maxMarks: 10,
+            isPublished: true,
+          }}
+          initialRoster={sampleRoster}
+          rosterError={null}
+        />,
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "Export verified marks as CSV" }),
+      );
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalledWith(
+          `/api/teacher/submissions/export?targetType=assignment&targetId=${encodeURIComponent(ASSIGN_ID)}`,
+          expect.objectContaining({
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+          }),
+        );
+      });
+
+      expect(
+        await screen.findByText(/Downloaded verified marks sheet/i),
+      ).toBeInTheDocument();
+      expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrlMock).toHaveBeenCalledWith("blob:mock-csv");
+    } finally {
+      fetchSpy.mockRestore();
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalCreateObjectURL,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalRevokeObjectURL,
+      });
+    }
+  });
+
   it("validates marks inline and rejects marks above max_marks before calling server action", async () => {
     const user = userEvent.setup();
 

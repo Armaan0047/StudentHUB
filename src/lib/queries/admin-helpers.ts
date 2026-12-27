@@ -1,9 +1,13 @@
 import { isAppRole, type AppRole } from "@/lib/auth/roles";
 import {
+  categorizeDeadline,
   isValidUuid,
+  type AssignmentRow,
+  type LabExperimentRow,
   type SectionRow,
   type SemesterRow,
   type SubjectRow,
+  type SubmissionRow,
 } from "@/lib/queries/student-helpers";
 import type {
   ProfileRow,
@@ -1087,5 +1091,182 @@ export function computeAdminOverviewKpis(
     totalUsers: users.length,
     totalMappings: mappings.length,
     unmappedSubjectSectionsCount: unmappedSubjectSections.length,
+  };
+}
+
+export interface AdminSectionVerificationAnalytics {
+  sectionId: string;
+  sectionCode: string;
+  sectionDisplayName: string;
+  studentCount: number;
+  publishedCourseworkCount: number;
+  verifiedCount: number;
+  pendingCount: number;
+  expectedCount: number;
+  verificationRate: number;
+}
+
+export interface AdminCourseworkAnalytics {
+  publishedAssignmentsCount: number;
+  publishedLabsCount: number;
+  totalPublishedCoursework: number;
+  totalExpectedSubmissions: number;
+  totalVerifiedSubmissions: number;
+  totalPendingSubmissions: number;
+  overallVerificationRate: number;
+  overdueCourseworkCount: number;
+  dueSoonCourseworkCount: number;
+  sectionBreakdown: AdminSectionVerificationAnalytics[];
+}
+
+/**
+ * Computes institutional completion, verification rate, and deadline health
+ * analytics across active-semester sections for the Admin overview portal.
+ */
+export function computeAdminCourseworkAnalytics(params: {
+  sections: AdminSectionItem[];
+  activeSemesterId: string | null;
+  assignments: AssignmentRow[];
+  labs: LabExperimentRow[];
+  submissions: SubmissionRow[];
+  now?: Date;
+}): AdminCourseworkAnalytics {
+  const now = params.now ?? new Date();
+  const targetSections = params.activeSemesterId
+    ? params.sections.filter((s) => s.semesterId === params.activeSemesterId)
+    : params.sections;
+
+  const targetSectionIds = new Set(targetSections.map((s) => s.id));
+  const studentCountBySection = new Map(
+    targetSections.map((s) => [s.id, s.studentCount]),
+  );
+
+  const publishedAssignments = params.assignments.filter(
+    (a) => a.is_published && targetSectionIds.has(a.section_id),
+  );
+  const publishedLabs = params.labs.filter(
+    (l) => l.is_published && targetSectionIds.has(l.section_id),
+  );
+
+  const verifiedByAssignment = new Map<string, number>();
+  const verifiedByLab = new Map<string, number>();
+
+  for (const sub of params.submissions) {
+    if (sub.status !== "verified") continue;
+    if (sub.assignment_id) {
+      verifiedByAssignment.set(
+        sub.assignment_id,
+        (verifiedByAssignment.get(sub.assignment_id) ?? 0) + 1,
+      );
+    } else if (sub.lab_experiment_id) {
+      verifiedByLab.set(
+        sub.lab_experiment_id,
+        (verifiedByLab.get(sub.lab_experiment_id) ?? 0) + 1,
+      );
+    }
+  }
+
+  const accBySection = new Map<
+    string,
+    {
+      publishedCourseworkCount: number;
+      verifiedCount: number;
+      expectedCount: number;
+    }
+  >();
+
+  for (const sec of targetSections) {
+    accBySection.set(sec.id, {
+      publishedCourseworkCount: 0,
+      verifiedCount: 0,
+      expectedCount: 0,
+    });
+  }
+
+  let overdueCourseworkCount = 0;
+  let dueSoonCourseworkCount = 0;
+
+  const processCoursework = (
+    sectionId: string,
+    dueAt: string | null,
+    verifiedCount: number,
+  ) => {
+    const acc = accBySection.get(sectionId);
+    if (!acc) return;
+    const expected = studentCountBySection.get(sectionId) ?? 0;
+    const clampedVerified = Math.min(verifiedCount, expected);
+    const pending = Math.max(0, expected - clampedVerified);
+
+    acc.publishedCourseworkCount += 1;
+    acc.verifiedCount += clampedVerified;
+    acc.expectedCount += expected;
+
+    const deadline = categorizeDeadline(dueAt, now);
+    if (deadline.category === "overdue" && pending > 0) {
+      overdueCourseworkCount += 1;
+    } else if (deadline.category === "due_soon") {
+      dueSoonCourseworkCount += 1;
+    }
+  };
+
+  for (const a of publishedAssignments) {
+    processCoursework(a.section_id, a.due_at, verifiedByAssignment.get(a.id) ?? 0);
+  }
+  for (const l of publishedLabs) {
+    processCoursework(l.section_id, l.due_at, verifiedByLab.get(l.id) ?? 0);
+  }
+
+  let totalExpectedSubmissions = 0;
+  let totalVerifiedSubmissions = 0;
+
+  const sectionBreakdown: AdminSectionVerificationAnalytics[] = targetSections.map(
+    (sec) => {
+      const acc = accBySection.get(sec.id) ?? {
+        publishedCourseworkCount: 0,
+        verifiedCount: 0,
+        expectedCount: 0,
+      };
+      const pendingCount = Math.max(0, acc.expectedCount - acc.verifiedCount);
+      totalExpectedSubmissions += acc.expectedCount;
+      totalVerifiedSubmissions += acc.verifiedCount;
+
+      return {
+        sectionId: sec.id,
+        sectionCode: sec.code,
+        sectionDisplayName: sec.displayName,
+        studentCount: sec.studentCount,
+        publishedCourseworkCount: acc.publishedCourseworkCount,
+        verifiedCount: acc.verifiedCount,
+        pendingCount,
+        expectedCount: acc.expectedCount,
+        verificationRate:
+          acc.expectedCount > 0
+            ? Math.round((acc.verifiedCount / acc.expectedCount) * 100)
+            : 0,
+      };
+    },
+  );
+
+  const totalPendingSubmissions = Math.max(
+    0,
+    totalExpectedSubmissions - totalVerifiedSubmissions,
+  );
+  const overallVerificationRate =
+    totalExpectedSubmissions > 0
+      ? Math.round((totalVerifiedSubmissions / totalExpectedSubmissions) * 100)
+      : 0;
+
+  return {
+    publishedAssignmentsCount: publishedAssignments.length,
+    publishedLabsCount: publishedLabs.length,
+    totalPublishedCoursework:
+      publishedAssignments.length + publishedLabs.length,
+    totalExpectedSubmissions,
+    totalVerifiedSubmissions,
+    totalPendingSubmissions,
+    overallVerificationRate,
+    overdueCourseworkCount,
+    dueSoonCourseworkCount,
+    sectionBreakdown,
   };
 }

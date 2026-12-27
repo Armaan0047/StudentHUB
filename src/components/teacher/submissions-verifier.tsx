@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   CheckSquare,
+  Download,
   Save,
   Search,
   Users,
@@ -156,6 +157,7 @@ export function SubmissionsVerifier({
   const [bulkMarksInput, setBulkMarksInput] = React.useState("");
   const [bulkRemarksInput, setBulkRemarksInput] = React.useState("");
   const [isBulkSaving, setIsBulkSaving] = React.useState(false);
+  const [isExportingCsv, setIsExportingCsv] = React.useState(false);
   const [banner, setBanner] = React.useState<{
     type: "success" | "error";
     title: string;
@@ -313,6 +315,67 @@ export function SubmissionsVerifier({
 
   function clearSelection() {
     setSelectedStudentIds(new Set());
+  }
+
+  async function handleExportCsv() {
+    if (!selectedTarget) return;
+    setBanner(null);
+    setIsExportingCsv(true);
+
+    try {
+      const exportUrl = `/api/teacher/submissions/export?targetType=${encodeURIComponent(selectedTarget.targetType)}&targetId=${encodeURIComponent(selectedTarget.id)}`;
+      const response = await fetch(exportUrl, {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        let errorMessage = "Unable to export verified marks CSV right now.";
+        try {
+          const payload = (await response.json()) as { error?: string };
+          if (payload?.error) errorMessage = payload.error;
+        } catch {
+          // Ignore non-JSON error body
+        }
+        setBanner({
+          type: "error",
+          title: "CSV export failed",
+          message: errorMessage,
+        });
+        return;
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filenameMatch = /filename="([^"]+)"/.exec(disposition);
+      const filename =
+        filenameMatch?.[1] ??
+        `studenthub-${selectedTarget.subjectCode.toLowerCase()}-marks.csv`;
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+
+      setBanner({
+        type: "success",
+        title: "CSV exported",
+        message: `Downloaded verified marks sheet (${filename}).`,
+      });
+    } catch {
+      setBanner({
+        type: "error",
+        title: "CSV export failed",
+        message: "Network error while downloading the CSV file.",
+      });
+    } finally {
+      setIsExportingCsv(false);
+    }
   }
 
   async function handleSaveRow(studentId: string) {
@@ -811,6 +874,19 @@ export function SubmissionsVerifier({
                     </option>
                   ))}
                 </select>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportCsv}
+                  isLoading={isExportingCsv}
+                  loadingLabel="Exporting..."
+                  aria-label="Export verified marks as CSV"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Export CSV
+                </Button>
               </div>
             </CardHeader>
 

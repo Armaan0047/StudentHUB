@@ -51,6 +51,13 @@ export default function HomePage() {
 
   return (
     <div className="min-h-dvh bg-canvas text-ink">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-xl focus:bg-navy focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-[var(--shadow-elevated)]"
+      >
+        Skip to main content
+      </a>
+
       {/* Top institutional bar */}
       <header className="border-b border-border bg-surface/90 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -70,14 +77,18 @@ export default function HomePage() {
 
           <Link
             href="/login"
-            className="text-xs font-semibold text-navy underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-navy underline-offset-4 hover:underline"
           >
             Institutional Sign In
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-6xl px-4 py-10 focus:outline-none sm:px-6 sm:py-14 lg:px-8"
+      >
         <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
           {/* Editorial Academic Hero */}
           <section className="space-y-6 lg:col-span-7">

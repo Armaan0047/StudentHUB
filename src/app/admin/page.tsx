@@ -2,8 +2,10 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BookOpen,
   CheckCircle2,
+  Clock,
   Layers,
   Link2,
   ShieldCheck,
@@ -26,7 +28,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminOverviewPage() {
   const { profile } = await requireRoleContext("admin");
   const dataset = await getAdminPortalDataset();
-  const { kpis, sections, unmappedSubjectSections, error } = dataset;
+  const { kpis, analytics, sections, unmappedSubjectSections, error } = dataset;
 
   const activeSemesterSections = kpis.activeSemester
     ? sections.filter((s) => s.semesterId === kpis.activeSemester?.id)
@@ -155,6 +157,96 @@ export default async function AdminOverviewPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Institutional Completion & Verification Analytics */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BarChart3 className="h-4 w-4 text-navy" aria-hidden="true" />
+              Coursework &amp; Verification Analytics
+            </CardTitle>
+            <CardDescription>
+              Active-semester verification rate across{" "}
+              {analytics.publishedAssignmentsCount} published assignments and{" "}
+              {analytics.publishedLabsCount} lab experiments.
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={
+                analytics.overallVerificationRate >= 75
+                  ? "success"
+                  : analytics.overallVerificationRate >= 40
+                    ? "info"
+                    : "outline"
+              }
+            >
+              {analytics.overallVerificationRate}% Verified (
+              {analytics.totalVerifiedSubmissions}/
+              {analytics.totalExpectedSubmissions})
+            </Badge>
+            <Badge variant="outline">
+              {analytics.totalPendingSubmissions} Pending Review
+            </Badge>
+            {analytics.overdueCourseworkCount > 0 ? (
+              <Badge variant="danger">
+                {analytics.overdueCourseworkCount} Overdue
+              </Badge>
+            ) : null}
+            {analytics.dueSoonCourseworkCount > 0 ? (
+              <Badge variant="warning">
+                <Clock className="mr-1 h-3 w-3" aria-hidden="true" />
+                {analytics.dueSoonCourseworkCount} Due Soon
+              </Badge>
+            ) : null}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {analytics.sectionBreakdown.length === 0 ? (
+            <p className="text-xs text-muted">
+              Configure sections and publish coursework to view section-wise
+              verification analytics.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {analytics.sectionBreakdown.map((sec) => (
+                <div
+                  key={sec.sectionId}
+                  className="rounded-xl border border-border bg-canvas p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-ink">
+                      {sec.sectionDisplayName}
+                    </span>
+                    <span className="text-xs font-bold text-navy">
+                      {sec.verificationRate}%
+                    </span>
+                  </div>
+                  <div
+                    className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                    role="progressbar"
+                    aria-valuenow={sec.verificationRate}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`${sec.sectionDisplayName} institutional verification rate`}
+                  >
+                    <div
+                      className="h-full rounded-full bg-navy transition-all"
+                      style={{ width: `${sec.verificationRate}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] text-muted">
+                    {sec.verifiedCount}/{sec.expectedCount} verified •{" "}
+                    {sec.pendingCount} pending ({sec.publishedCourseworkCount}{" "}
+                    published)
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Main Content Split */}
       <div className="grid gap-5 xl:grid-cols-12">

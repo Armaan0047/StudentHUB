@@ -36,9 +36,9 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "h-9 px-3.5 text-xs font-semibold rounded-lg gap-1.5",
-  md: "h-10.5 px-4 text-sm font-semibold rounded-xl gap-2",
-  lg: "h-12 px-5 text-sm font-semibold rounded-xl gap-2.5",
+  sm: "min-h-11 sm:min-h-9 px-3.5 text-xs font-semibold rounded-lg gap-1.5",
+  md: "min-h-11 px-4 text-sm font-semibold rounded-xl gap-2",
+  lg: "min-h-12 px-5 text-sm font-semibold rounded-xl gap-2.5",
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -63,7 +63,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={disabled || isLoading}
         aria-busy={isLoading || undefined}
         className={cn(
-          "inline-flex items-center justify-center whitespace-nowrap transition-colors duration-150 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed",
+          "inline-flex items-center justify-center whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta disabled:opacity-55 disabled:cursor-not-allowed",
           variantClasses[variant],
           sizeClasses[size],
           className,

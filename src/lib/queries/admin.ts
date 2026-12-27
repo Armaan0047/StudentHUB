@@ -6,8 +6,10 @@ import {
   assembleAdminSemesters,
   assembleAdminSubjects,
   assembleAdminUsers,
+  computeAdminCourseworkAnalytics,
   computeAdminOverviewKpis,
   computeUnmappedSubjectSections,
+  type AdminCourseworkAnalytics,
   type AdminMappingItem,
   type AdminOverviewKpis,
   type AdminSectionItem,
@@ -17,9 +19,12 @@ import {
   type UnmappedSubjectSection,
 } from "@/lib/queries/admin-helpers";
 import type {
+  AssignmentRow,
+  LabExperimentRow,
   SectionRow,
   SemesterRow,
   SubjectRow,
+  SubmissionRow,
 } from "@/lib/queries/student-helpers";
 import type {
   ProfileRow,
@@ -37,6 +42,7 @@ export interface AdminPortalDataset {
   mappings: AdminMappingItem[];
   unmappedSubjectSections: UnmappedSubjectSection[];
   kpis: AdminOverviewKpis;
+  analytics: AdminCourseworkAnalytics;
   error: string | null;
 }
 
@@ -71,7 +77,16 @@ export async function getAdminShellSummary(): Promise<AdminShellSummary> {
 export async function getAdminPortalDataset(): Promise<AdminPortalDataset> {
   const supabase = await createSupabaseServerClient();
 
-  const [semRes, secRes, subjRes, profRes, mapRes] = await Promise.all([
+  const [
+    semRes,
+    secRes,
+    subjRes,
+    profRes,
+    mapRes,
+    assignmentsRes,
+    labsRes,
+    submissionsRes,
+  ] = await Promise.all([
     supabase
       .from("semesters")
       .select("*")
@@ -93,6 +108,9 @@ export async function getAdminPortalDataset(): Promise<AdminPortalDataset> {
       .from("teacher_subject_sections")
       .select("*")
       .order("created_at", { ascending: true }),
+    supabase.from("assignments").select("*"),
+    supabase.from("lab_experiments").select("*"),
+    supabase.from("submissions").select("*"),
   ]);
 
   const firstError =
@@ -125,6 +143,13 @@ export async function getAdminPortalDataset(): Promise<AdminPortalDataset> {
         emptyMappings,
         emptyUnmapped,
       ),
+      analytics: computeAdminCourseworkAnalytics({
+        sections: emptySections,
+        activeSemesterId: null,
+        assignments: [],
+        labs: [],
+        submissions: [],
+      }),
       error:
         "Unable to load institutional academic data. Please check your permissions and try again.",
     };
@@ -135,6 +160,13 @@ export async function getAdminPortalDataset(): Promise<AdminPortalDataset> {
   const subjectRows: SubjectRow[] = subjRes.data ?? [];
   const profileRows: ProfileRow[] = profRes.data ?? [];
   const mappingRows: TeacherMappingRow[] = mapRes.data ?? [];
+  const assignmentRows: AssignmentRow[] = assignmentsRes.error
+    ? []
+    : (assignmentsRes.data ?? []);
+  const labRows: LabExperimentRow[] = labsRes.error ? [] : (labsRes.data ?? []);
+  const submissionRows: SubmissionRow[] = submissionsRes.error
+    ? []
+    : (submissionsRes.data ?? []);
 
   const semesters = assembleAdminSemesters(
     semesterRows,
@@ -178,6 +210,13 @@ export async function getAdminPortalDataset(): Promise<AdminPortalDataset> {
     mappings,
     unmappedSubjectSections,
   );
+  const analytics = computeAdminCourseworkAnalytics({
+    sections,
+    activeSemesterId: kpis.activeSemester?.id ?? null,
+    assignments: assignmentRows,
+    labs: labRows,
+    submissions: submissionRows,
+  });
 
   return {
     semesters,
@@ -187,6 +226,7 @@ export async function getAdminPortalDataset(): Promise<AdminPortalDataset> {
     mappings,
     unmappedSubjectSections,
     kpis,
+    analytics,
     error: null,
   };
 }
