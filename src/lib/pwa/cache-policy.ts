@@ -22,7 +22,7 @@ export const STATIC_PRECACHE_URLS = [
   "/icons/apple-touch-icon.png",
 ] as const;
 
-const FORBIDDEN_PATH_PREFIXES = [
+export const FORBIDDEN_PATH_PREFIXES = [
   "/api",
   "/auth",
   "/student",
@@ -32,9 +32,9 @@ const FORBIDDEN_PATH_PREFIXES = [
   "/login",
 ] as const;
 
-const ALLOWED_STATIC_PREFIXES = ["/_next/static/", "/icons/"] as const;
+export const ALLOWED_STATIC_PREFIXES = ["/_next/static/", "/icons/"] as const;
 
-const ALLOWED_STATIC_EXACT_PATHS = new Set<string>([
+export const ALLOWED_STATIC_EXACT_PATHS = new Set<string>([
   "/manifest.webmanifest",
   "/offline",
   "/favicon.ico",

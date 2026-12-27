@@ -9,7 +9,13 @@ import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function getSafeNextPath(nextParam: string | null): string | null {
-  if (!nextParam || !nextParam.startsWith("/") || nextParam.startsWith("//")) {
+  if (
+    !nextParam ||
+    !nextParam.startsWith("/") ||
+    nextParam.startsWith("//") ||
+    nextParam.includes("\\") ||
+    /[\r\n\0]/.test(nextParam)
+  ) {
     return null;
   }
   return nextParam;
