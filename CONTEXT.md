@@ -6,8 +6,8 @@
 
 ## 1. Current Development Stage
 
-- **Current Stage**: **Stage 2 — Complete** (Student Portal Core & Private Attachment Signed-URL Access)
-- **Next Stage**: **Stage 3 — Faculty Portal Core** (Publishing Assignments, Lab Manuals & Experiments, Private File Uploads to `academic-materials`, and Individual + Bulk Submission Verification/Grading)
+- **Current Stage**: **Stage 3 — Complete** (Faculty / Teacher Portal Core — Multi-Section Publishing, Private Uploads, Individual & Bulk Submission Verification/Grading)
+- **Next Stage**: **Stage 4 — Admin Portal Core** (Semester/Section/Subject Management, User Directory & Role/Section Provisioning, and `teacher_subject_sections` Mapping UI)
 
 ---
 
@@ -64,6 +64,14 @@
   - `src/app/student/loading.tsx`, `src/app/student/*/loading.tsx`, `src/app/student/error.tsx` — Route-level loading skeletons and error boundary
   - `src/components/attachments/attachment-viewer.tsx` — Accessible Private Attachment Viewer modal fetching fresh signed URLs on demand for images (`<img>`) and PDFs (embedded viewer + open/download fallback) with loading, error, and retry states
   - `src/components/student/` — `status-badges.tsx`, `task-progress-control.tsx`, `submission-readonly-panel.tsx`, `assignments-board.tsx`, `labs-board.tsx`, `submissions-board.tsx`
+- **Faculty / Teacher Portal Core (Stage 3)**:
+  - `src/lib/queries/teacher-helpers.ts` — Isomorphic pure helpers for assignment/lab creation & edit validation, attachment MIME/size/filename validation, RLS-aligned private storage path builder (`sections/<section_id>/subjects/<subject_id>/<kind>/<item_id>/<uuid>-<sanitized_name>`), marks bounds validation (`0 <= marks <= max_marks`), individual & bulk submission verification validation, and data assemblers
+  - `src/lib/queries/teacher.ts` — Server-only RLS-enforced data access layer loading teacher `teacher_subject_sections` mappings, assignments, lab experiments, safe attachment metadata (`toSafeAttachment`), submission counts, and section student rosters
+  - `src/app/api/teacher/attachments/route.ts` & `src/app/api/teacher/attachments/[id]/route.ts` — Authenticated `@poornima.org` faculty/admin private upload (`POST`) and delete (`DELETE`) Route Handlers enforcing MIME/10 MB limits, teacher subject-section mapping checks, `storage.objects` RLS, automatic storage cleanup on DB failure, and `Cache-Control: no-store, private`
+  - `src/app/teacher/actions.ts` — Validated Server Actions (`createAssignment`, `updateAssignment`, `toggleAssignmentPublish`, `deleteAssignment`, `createLabExperiment`, `updateLabExperiment`, `toggleLabExperimentPublish`, `deleteLabExperiment`, `verifyStudentSubmission`, `bulkVerifySubmissions`) supporting multi-section publishing, partial-unique-index-safe select-then-update/insert, and `/teacher*` + `/student*` revalidation
+  - `src/app/teacher/layout.tsx` — Dynamic (`force-dynamic`) faculty shell with Overview (`/teacher`), Assignments (`/teacher/assignments`), Labs (`/teacher/labs`), and Submissions (`/teacher/submissions`)
+  - `src/app/teacher/page.tsx`, `src/app/teacher/assignments/page.tsx`, `src/app/teacher/labs/page.tsx`, `src/app/teacher/submissions/page.tsx` — Desktop-optimized, responsive faculty workspace pages with route-level `loading.tsx` skeletons and `/teacher/error.tsx` error boundary
+  - `src/components/teacher/` — `attachment-manager.tsx`, `assignments-manager.tsx`, `labs-manager.tsx`, `submissions-verifier.tsx`
 
 ### PostgreSQL Schema (`supabase/migrations/`)
 1. `semesters` — Configurable academic years & semesters (seeded with B.Tech 2nd Year Semester 3 & active Semester 4).
@@ -103,7 +111,7 @@
 | --- | --- | --- |
 | **Stage 1** | Foundation (Next.js App Router, strict TS, Tailwind v4, Vitest), PIET Jaipur design system, landing/sign-in & role shells, Supabase schema + RLS + private storage + synthetic seed data, server-side `@poornima.org` auth scaffolding, `CONTEXT.md` | **Completed** |
 | **Stage 2** | Student Portal Core: section-scoped assignments & lab experiments feed, subject & status filters, personal completion checklist (`student_task_progress`), read-only faculty-verified submission view, signed-URL private attachment viewer (`/api/attachments/[id]/signed-url`) | **Completed** |
-| **Stage 3** | Faculty Portal Core: assigned subject-section workspace, create/edit/publish assignments & lab manuals/experiments, private PDF/photo upload to `academic-materials`, individual + bulk student roster submission verification, marks & faculty remarks | Pending |
+| **Stage 3** | Faculty Portal Core: assigned subject-section workspace, create/edit/publish assignments & lab manuals/experiments across one or multiple sections, private PDF/photo upload & delete in `academic-materials`, individual + bulk student roster submission verification, marks & faculty remarks | **Completed** |
 | **Stage 4** | Admin Portal Core: semester/section/subject management, user directory & role/section provisioning (via server-side admin client / RLS), `teacher_subject_sections` mapping UI | Pending |
 | **Stage 5** | Polish, Installable PWA, Notifications & Reporting: installable PWA manifest & service worker (strictly excluding sensitive auth, API, signed-URL, and private attachment data from service worker cache), deadline indicators, completion analytics for faculty/admin, CSV export of verified marks, accessibility & mobile UX refinements | Pending |
 | **Stage 6** | Production Hardening & Launch: end-to-end integration tests against Supabase, security audit of RLS, signed URLs & PWA cache isolation, Vercel production deployment checklist, operational runbook | Pending |
@@ -125,7 +133,7 @@
 ## 6. Known Issues & Blockers
 
 - **Supabase Environment Provisioning**: Live Google OAuth sign-in requires creating a Supabase project, configuring the Google OAuth provider, running `supabase/migrations/*.sql` (and optionally `supabase/seed.sql` in dev), and setting `.env.local` / Vercel environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`). Until configured, `/login` gracefully surfaces a configuration notice rather than failing with a 500 error.
-- **No blockers** for Stage 3 development.
+- **No blockers** for Stage 4 development.
 
 ---
 
@@ -148,19 +156,28 @@
   - `src/components/student/__tests__/student-components.test.tsx` (5 tests) — `TaskProgressControl` optimistic updates & error rollback, `AssignmentsBoard` filters & empty state, `SubmissionsBoard` read-only marks/remarks & empty state
 - `npm run build` (`next build`): **Passed** (all 14 routes + dynamic `/student/*` & `/api/attachments/[id]/signed-url` + middleware built cleanly)
 
+### Stage 3 Verification
+- `npm run lint` (`eslint .`): **Passed** (0 errors, 0 warnings)
+- `npm run typecheck` (`tsc --noEmit`): **Passed** (0 errors)
+- `npm test` (`vitest run`): **Passed** — 12 test files, 68 tests passing (41 Stage 1–2 tests + 27 new Stage 3 tests):
+  - `src/lib/queries/__tests__/teacher-helpers.test.ts` (8 tests) — filename sanitization, MIME/10 MB validation, RLS storage path builder, multi-section assignment/lab validation, `0 <= marks <= max_marks` bounds, bulk verification validation, safe attachment stripping, roster sorting
+  - `src/app/api/teacher/attachments/__tests__/route.test.ts` (7 tests) — 401/403/400 auth & role & MIME guards, private storage upload + metadata insert + storage cleanup on DB failure, DELETE cleanup, `Cache-Control: no-store, private` on all responses
+  - `src/app/teacher/__tests__/actions.test.ts` (6 tests) — multi-section `createAssignment`, unauthorized section rejection, `verifyStudentSubmission` marks bounds & insert, `bulkVerifySubmissions` cross-section student guard & mixed update/insert + path revalidation
+  - `src/components/teacher/__tests__/teacher-components.test.tsx` (6 tests) — `SubmissionsVerifier` bulk selection & apply, inline marks validation, error state, `AttachmentManager` list & delete, `AssignmentsManager` empty state & multi-section creation
+- `npm run build` (`next build`): **Passed** (all 19 routes including `/teacher`, `/teacher/assignments`, `/teacher/labs`, `/teacher/submissions`, `/api/teacher/attachments`, `/api/teacher/attachments/[id]` + middleware built cleanly)
+
 ---
 
-## 8. Exact Next Steps for Stage 3 (Faculty Portal Core)
+## 8. Exact Next Steps for Stage 4 (Admin Portal Core)
 
-1. **Faculty Data Access Layer (`src/lib/queries/teacher.ts`)**:
-   - Load faculty's assigned `(subject_id, section_id)` pairs from `teacher_subject_sections` via `createSupabaseServerClient()`.
-   - Load assignments, lab experiments, attachments, and section student rosters scoped strictly to assigned pairs.
-2. **Faculty Publishing & Private Upload Actions (`src/app/teacher/actions.ts` & Upload API)**:
-   - Implement validated Server Actions to create, edit, publish/unpublish `assignments` and `lab_experiments` for assigned `(subject_id, section_id)` pairs.
-   - Implement private PDF/photo upload to `academic-materials` following the RLS storage path convention `sections/<section_id>/subjects/<subject_id>/<kind>/<item_id>/<filename>`, validating MIME type (`application/pdf`, `image/jpeg`, `image/png`, `image/webp`) and <= 10 MB size limit, and inserting matching `attachments` metadata rows.
-3. **Individual & Bulk Submission Verification / Grading**:
-   - Build faculty roster view per assignment / lab experiment to review students in the target section and update `submissions` (`status`, `marks`, `faculty_remarks`, `verified_by`, `verified_at`) both individually and in bulk (e.g., mark selected students verified).
-4. **Faculty Portal Routes (`/teacher`)**:
-   - Expand `/teacher/layout.tsx` with real navigation: Overview (`/teacher`), Assignments (`/teacher/assignments`), Labs (`/teacher/labs`), and Grading/Verification (`/teacher/submissions`).
-5. **Stage 3 Tests & Continuity**:
-   - Add Vitest tests for faculty authorization guards, assignment/lab publishing validation, private file upload path/MIME/size checks, individual + bulk submission verification, and faculty UI components; update `CONTEXT.md`.
+1. **Admin Data Access Layer (`src/lib/queries/admin.ts`, `src/lib/queries/admin-helpers.ts`)**:
+   - Load institutional semesters, sections (including B.Tech 2nd Year `A–CS`, `B–CS`, `C–CS`, `D–CS(R)` and future semesters), subjects, user profiles directory, and `teacher_subject_sections` mappings via `createSupabaseServerClient()` (RLS-enforced for `admin`).
+2. **Admin Server Actions (`src/app/admin/actions.ts`)**:
+   - CRUD actions for `semesters`, `sections`, and `subjects` with strict validation and active-semester management.
+   - User directory management: update user `role` (`student` | `teacher` | `admin`), `section_id`, `roll_number`, `department`, and `is_active` (strictly preserving `@poornima.org` invariants).
+   - `teacher_subject_sections` mapping management: assign/unassign faculty members to `(subject_id, section_id)` pairs cleanly.
+3. **Admin Portal Routes (`/admin`)**:
+   - Expand `/admin/layout.tsx` (`force-dynamic`) with real navigation: Overview (`/admin`), Academics (`/admin/academics` — semesters, sections, subjects), Users (`/admin/users`), and Faculty Mappings (`/admin/mappings`).
+   - Add route-level `loading.tsx` skeletons and `/admin/error.tsx`.
+4. **Stage 4 Tests & Continuity**:
+   - Add Vitest unit & component tests for admin validation helpers, admin Server Actions (role/domain/mapping guards), and admin management UI; update `CONTEXT.md`.
